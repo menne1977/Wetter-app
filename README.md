@@ -3,7 +3,7 @@
 Android-App (WebView) mit deutscher Wetter- und Himmels-Oberfläche plus Startbildschirm-Widget.
 
 ## Funktionen
-- Wetter jetzt: Temperatur, gefühlt, Luft (Feuchtigkeit, Taupunkt, Druck, Wind, Böen, Sicht, UV)
+- Wetter jetzt: Temperatur, gefühlt, Luft (Feuchtigkeit, Taupunkt, Druck, Wind, Böen, Sicht, UV, Höhe über NN)
 - Regen und Niederschlag mit Stundenbalken, 24-Stunden- und 7-Tage-Vorschau
 - Pollen (Erle, Birke, Gräser, Beifuß, Olive, Ambrosia), nur für Europa verfügbar
 - Sonne (Auf- und Untergang, Tageslänge), Mond (Phase, Vollmond und Neumond in Tagen)

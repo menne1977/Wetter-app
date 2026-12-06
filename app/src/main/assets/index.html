@@ -273,7 +273,8 @@ const R = {
       ['Böen', `${fmt(c.wind_gusts_10m)} km/h`],
       ['Bewölkung', `${fmt(c.cloud_cover)} %`],
       ['Sichtweite', `${fmt((h.visibility[i]||0)/1000,1)} km`],
-      ['UV-Index (max. heute)', fmt(D.wx.daily.uv_index_max[0],1)]
+      ['UV-Index (max. heute)', fmt(D.wx.daily.uv_index_max[0],1)],
+      D.alt!=null ? ['Höhe über NN (GPS)', `${fmt(D.alt)} m`] : ['Höhe über NN', `${fmt(D.wx.elevation)} m`]
     ];
     return rows.map(([k,v]) => `<div class="row"><span>${k}</span><b>${v}</b></div>`).join('');
   },
@@ -446,7 +447,7 @@ async function loadAll(){
     + `&current=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen`;
   try{
     const [wx, air] = await Promise.all([getJSON(wxUrl), getJSON(airUrl).catch(() => null)]);
-    D = {wx, air, at: Date.now(), name: loc.name};
+    D = {wx, air, at: Date.now(), name: loc.name, alt: loc.alt};
     LS.set('cache', D);
     render();
   }catch(e){
@@ -458,7 +459,7 @@ async function loadAll(){
 function useGPS(){
   if(!navigator.geolocation){ $('#err').textContent = 'Standort wird nicht unterstützt.'; return loadAll(); }
   navigator.geolocation.getCurrentPosition(
-    p => { loc = {lat:p.coords.latitude, lon:p.coords.longitude, name:'Mein Standort'}; loadAll(); },
+    p => { loc = {lat:p.coords.latitude, lon:p.coords.longitude, name:'Mein Standort', alt:p.coords.altitude}; loadAll(); },
     () => { $('#err').textContent = 'Standort nicht verfügbar, Gelsenkirchen wird verwendet.'; $('#gpsToggle').checked=false; state.gps=false; LS.set('gps',false); loadAll(); },
     {timeout:10000, maximumAge:600000}
   );
