@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,3 +29,13 @@ jobs:
         with:
           name: wetter-himmel-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Release mit APK anlegen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Wetter-und-Himmel.apk
+          gh release create "v1.${{ github.run_number }}" Wetter-und-Himmel.apk \
+            --title "Wetter und Himmel v1.${{ github.run_number }}" \
+            --notes "Debug-APK. Zum Installieren Installation aus unbekannten Quellen erlauben."
