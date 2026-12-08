@@ -136,6 +136,7 @@ const TILES = [
   {id:'hourly',    title:'Nächste 24 Stunden', wide:true},
   {id:'daily',     title:'7 Tage', wide:true},
   {id:'rain',      title:'Regen'},
+  {id:'radar',     title:'Regenradar (DWD)'},
   {id:'details',   title:'Details'},
   {id:'sun',       title:'Sonne'},
   {id:'pollen',    title:'Pollenflug (DWD)'},
@@ -609,6 +610,26 @@ BUILDERS.rain = () => {
   const max = Math.max(40, ...probs.filter(Boolean).map(x=>x.p));
   const bars = probs.map(x => x ? `<div class="bar" title="${x.p} %" style="height:${Math.max(4, x.p/max*100)}%;background:${x.p>=40?prefs.wx.drop:'var(--accent)'}"></div>` : '').join('');
   return `<div class="big" style="font-size:22px;margin-bottom:14px">${summary}</div><div class="bars" role="img" aria-label="Regenwahrscheinlichkeit der nächsten 12 Stunden">${bars}</div><div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Jetzt</span><span>+12 Std.</span></div>`;
+};
+
+// Radar: DWD-Kartendienst (WMS). Ebenenname und Adresse sind NICHT gegen GetCapabilities geprüft.
+// Vor dem Einsatz am Gerät prüfen; scheitert das Laden, zeigt die Kachel „Radar nicht geladen“.
+const RADAR_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
+const RADAR_LAYER = 'dwd:WN_Radar';
+
+BUILDERS.radar = () => {
+  if(S.loc.lat == null) return '<p class="muted" style="margin:0">Für das Radar wird ein Standort gebraucht.</p>';
+  const lat = S.loc.lat, lon = S.loc.lon;
+  // Ausschnitt ca. 200 x 130 km, mit gleichem Maßstab in beiden Richtungen
+  const dLat = 130/111, dLon = 200/(111*Math.cos(lat*Math.PI/180));
+  const bbox = [lat-dLat/2, lon-dLon/2, lat+dLat/2, lon+dLon/2].join(',');
+  const slot = Math.floor(Date.now()/300000);   // alle 5 Minuten neues Bild
+  const src = `${RADAR_WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(RADAR_LAYER)}&styles=&crs=EPSG:4326&bbox=${bbox}&width=600&height=390&format=image/png&transparent=true&_=${slot}`;
+  return `<div style="position:relative;border-radius:16px;overflow:hidden;background:#0b2a36;aspect-ratio:600/390">
+      <img src="${esc(src)}" alt="Regenradar um ${esc(S.loc.name)}" style="width:100%;height:100%;display:block" onerror="this.alt='Radar nicht geladen'">
+      <span style="position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.35)"></span>
+    </div>
+    <p class="muted" style="margin:10px 0 0">DWD-Radarkomposit, ca. 200 × 130 km um deinen Standort. Das Bild wird alle 5 Minuten neu geladen.</p>`;
 };
 
 BUILDERS.details = () => {
