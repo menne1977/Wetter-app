@@ -173,7 +173,15 @@ const ICONS = {
   snow: CL('#f2f7fa') + `<circle cx="18" cy="44" r="2" fill="#fff"/><circle cx="28" cy="44" r="2" fill="#fff"/><circle cx="36" cy="44" r="2" fill="#fff"/>`,
   storm: CL('#c4ccd6') + `<path d="M26 36l-5 8h5l-3 6" stroke="#ffd23f" stroke-width="3" fill="none" stroke-linejoin="round"/>`
 };
-const icon = (kind, size=44) => `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${ICONS[kind]||ICONS.cloud}</svg>`;
+/* Wetter-Symbole in den eigenen Farben: Sonne, Wolke, Regen */
+const icon = (kind, size=44) => {
+  const w = prefs.wx;
+  const body = (ICONS[kind] || ICONS.cloud)
+    .replaceAll('#ffd23f', w.sun)
+    .replaceAll('#f2f7fa', w.cloud).replaceAll('#d5dde6', w.cloud).replaceAll('#c4ccd6', w.cloud).replaceAll('#e4edf5', w.cloud)
+    .replaceAll('#9fe6ff', w.drop);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${body}</svg>`;
+};
 
 /* DWD-Pollenflug-Gefahrenindex: Schlüssel in der JSON-Datei, Anzeigename, Hinweis zur Pflanze. */
 const DWD = [
@@ -206,7 +214,8 @@ const PRESETS = [
   {name:'Sommerwiese', sun:{bg1:'#8ee3a4', bg2:'#13866a', accent:'#fff27a'}, rain:{bg1:'#8e9aa9', bg2:'#3b4552', accent:'#d5dde6'}},
   {name:'Nachtlila', sun:{bg1:'#b9a4ff', bg2:'#4b2e83', accent:'#ffd23f'}, rain:{bg1:'#7d82a8', bg2:'#262a48', accent:'#cfd4f5'}}
 ];
-const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}, themes:{sun:{...DEFAULT_THEMES.sun}, rain:{...DEFAULT_THEMES.rain}}, tileBg:null});
+const DEFAULT_WX = {sun:'#ffd23f', cloud:'#f2f7fa', drop:'#9fe6ff'};
+const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}, themes:{sun:{...DEFAULT_THEMES.sun}, rain:{...DEFAULT_THEMES.rain}}, tileBg:null, wx:{...DEFAULT_WX}});
 let prefs = loadPrefs();
 let editing = false;
 let S = {loc:{name:'Gelsenkirchen', lat:51.5177, lon:7.0857, alt:null, src:'Standard'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
@@ -231,7 +240,8 @@ function loadPrefs(){
       sun: Object.assign({}, DEFAULT_THEMES.sun, (p.themes && p.themes.sun) || {}),
       rain: Object.assign({}, DEFAULT_THEMES.rain, (p.themes && p.themes.rain) || {})
     },
-    tileBg: p.tileBg || null
+    tileBg: p.tileBg || null,
+    wx: Object.assign({}, DEFAULT_WX, p.wx || {})
   };
 }
 const savePrefs = () => store('wh-prefs', prefs);
@@ -348,11 +358,13 @@ function applyTheme(mode){
   s.setProperty('--bg1', t.bg1);
   s.setProperty('--bg2', t.bg2);
   s.setProperty('--accent', t.accent);
-  s.setProperty('--ink', dark ? '#0b3a4a' : '#f7fcff');
-  s.setProperty('--muted', dark ? 'rgba(11,58,74,.78)' : 'rgba(247,252,255,.82)');
-  s.setProperty('--edge', dark ? 'rgba(11,58,74,.2)' : 'rgba(255,255,255,.24)');
-  s.setProperty('--chip', dark ? 'rgba(11,58,74,.12)' : 'rgba(255,255,255,.2)');
-  s.setProperty('--tile', prefs.tileBg ? hexA(prefs.tileBg, .85) : (dark ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.14)'));
+  const ink = t.ink || inkFor(t.bg2);
+  const inkIsDark = inkFor(ink) === '#f7fcff';
+  s.setProperty('--ink', ink);
+  s.setProperty('--muted', hexA(ink, .8));
+  s.setProperty('--edge', hexA(ink, .22));
+  s.setProperty('--chip', hexA(ink, .14));
+  s.setProperty('--tile', prefs.tileBg ? hexA(prefs.tileBg, .85) : (inkIsDark ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.14)'));
   if(prefs.tileBg) s.setProperty('--tk', inkFor(prefs.tileBg)); else s.removeProperty('--tk');
 }
 
@@ -362,11 +374,18 @@ function designPanel(){
     return `<div class="drow"><strong>${m==='sun'?'Sonne':'Regen'}</strong>
       <label>Oben <input type="color" data-th="${m}" data-k="bg1" value="${t.bg1}"></label>
       <label>Unten <input type="color" data-th="${m}" data-k="bg2" value="${t.bg2}"></label>
-      <label>Akzent <input type="color" data-th="${m}" data-k="accent" value="${t.accent}"></label></div>`;
+      <label>Akzent <input type="color" data-th="${m}" data-k="accent" value="${t.accent}"></label>
+      <label>Schrift <input type="color" data-th="${m}" data-k="ink" value="${t.ink || inkFor(t.bg2)}"></label>
+      <button type="button" data-act="inkauto" data-th="${m}">Schrift automatisch</button></div>`;
   };
   return `<section class="tile wide design" aria-label="Farben"><h2>Farben</h2>
     <div class="presets">${PRESETS.map((p,i) => `<button type="button" data-act="preset" data-i="${i}">${p.name}</button>`).join('')}</div>
     ${row('sun')}${row('rain')}
+    <div class="drow"><strong>Wetter-Symbole</strong>
+      <label>Sonne <input type="color" data-wx="sun" value="${prefs.wx.sun}"></label>
+      <label>Wolke <input type="color" data-wx="cloud" value="${prefs.wx.cloud}"></label>
+      <label>Regen <input type="color" data-wx="drop" value="${prefs.wx.drop}"></label>
+      <button type="button" data-act="wxreset">Standardfarben</button></div>
     <div class="drow"><strong>Kacheln</strong>
       <label>Hintergrund <input type="color" data-tilebg value="${prefs.tileBg || '#ffffff'}"></label>
       <button type="button" data-act="tilebg" data-c="">Glas (transparent)</button></div>
@@ -450,7 +469,7 @@ BUILDERS.rain = () => {
   const first = probs.find(x => x && x.p >= 40);
   const summary = first ? `Regen wahrscheinlich ab ${first.t.slice(11,16)} (${first.p} %)` : 'In den nächsten 12 Stunden kaum Regen';
   const max = Math.max(40, ...probs.filter(Boolean).map(x=>x.p));
-  const bars = probs.map(x => x ? `<div class="bar" title="${x.p} %" style="height:${Math.max(4, x.p/max*100)}%;background:${x.p>=40?'#b9c6d6':'var(--accent)'}"></div>` : '').join('');
+  const bars = probs.map(x => x ? `<div class="bar" title="${x.p} %" style="height:${Math.max(4, x.p/max*100)}%;background:${x.p>=40?prefs.wx.drop:'var(--accent)'}"></div>` : '').join('');
   return `<div class="big" style="font-size:22px;margin-bottom:14px">${summary}</div><div class="bars" role="img" aria-label="Regenwahrscheinlichkeit der nächsten 12 Stunden">${bars}</div><div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Jetzt</span><span>+12 Std.</span></div>`;
 };
 
@@ -631,6 +650,8 @@ document.addEventListener('click', e => {
     prefs.themes = {sun:{...p.sun}, rain:{...p.rain}}; savePrefs(); render();
   }
   else if(act === 'tilebg'){ prefs.tileBg = b.dataset.c || null; savePrefs(); render(); }
+  else if(act === 'inkauto'){ delete prefs.themes[b.dataset.th].ink; savePrefs(); render(); }
+  else if(act === 'wxreset'){ prefs.wx = {...DEFAULT_WX}; savePrefs(); render(); }
   else if(act === 'gps') useGPS();
   else if(act === 'edit'){
     editing = !editing;
@@ -651,6 +672,7 @@ document.addEventListener('change', e => {
   else if(t.id === 'pregion'){ prefs.pollenRegion = t.value; savePrefs(); render(); openPollen(); }
   else if(t.dataset.colorpick){ setColor(t.dataset.colorpick, t.value); }
   else if(t.dataset.th){ prefs.themes[t.dataset.th][t.dataset.k] = t.value; savePrefs(); render(); }
+  else if(t.dataset.wx){ prefs.wx[t.dataset.wx] = t.value; savePrefs(); render(); }
   else if(t.hasAttribute('data-tilebg')){ prefs.tileBg = t.value; savePrefs(); render(); }
   else if(t.dataset.wshow){ prefs.wShow[t.dataset.wshow] = t.checked; savePrefs(); render(); }
 });
