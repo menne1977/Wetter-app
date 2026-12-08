@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wetter & Himmel</title>
-<meta name="claude:search" content="Deutsche Wetter-App mit aktueller Temperatur, Stundenvorhersage, 7-Tage-Trend, Regenwahrscheinlichkeit, Sonnenzeiten, Pollenflug mit Pflanzenliste, Luftqualität, Höhe über NN und Horoskop. Kacheln lassen sich frei anordnen und ausblenden. Aqua und Gelb bei Sonne, Grau bei Regen. Daten von Open-Meteo.">
+<meta name="claude:search" content="Deutsche Wetter-App mit aktueller Temperatur, Stundenvorhersage, 7-Tage-Trend, Regenwahrscheinlichkeit, Sonnenzeiten, Pollenflug nach dem DWD-Pollenflug-Gefahrenindex, Luftqualität, Höhe über NN und Horoskop. Kacheln lassen sich anordnen, ausblenden und einfärben. Aqua und Gelb bei Sonne, Grau bei Regen.">
 <style>
-/* Plan: Himmel-Verlauf je Wetterlage (Aqua + Gelb bei Sonne, Grau bei Regen),
-   Glas-Kacheln, eine Systemschrift, Stundenlayout links nach rechts. */
+/* Plan: Himmel-Verlauf je Wetterlage (Aqua und Gelb bei Sonne, Grau bei Regen),
+   Kacheln mit eigener Farbe, eine Systemschrift, klare Abstände in festen Stufen. */
 :root{
   --bg1:#27c3d8; --bg2:#0b6a88; --accent:#ffd23f;
-  --ink:#f7fcff; --muted:rgba(247,252,255,.8);
-  --tile:rgba(255,255,255,.13); --edge:rgba(255,255,255,.22);
+  --ink:#f7fcff; --muted:rgba(247,252,255,.82);
+  --tile:rgba(255,255,255,.14); --edge:rgba(255,255,255,.24);
+  --chip:rgba(255,255,255,.2);
 }
 body[data-theme="rain"]{ --bg1:#8e9aa9; --bg2:#3b4552; --accent:#d5dde6; --tile:rgba(255,255,255,.1); }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -23,69 +24,79 @@ body{
   background-image:linear-gradient(170deg,var(--bg1),var(--bg2));
   background-attachment:fixed; -webkit-font-smoothing:antialiased;
 }
-.wrap{max-width:960px;margin:0 auto;padding:16px 16px 48px}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 56px}
 .muted{color:var(--muted);font-size:14px}
-h2,h3{text-wrap:balance}
 button,input,select{font:inherit}
-button{color:var(--ink);background:rgba(255,255,255,.18);border:1px solid var(--edge);border-radius:12px;padding:9px 13px;cursor:pointer}
+button{color:var(--ink);background:var(--chip);border:1px solid var(--edge);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.98)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-input,select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.14);color:var(--ink)}
+input[type="search"],select{width:100%;padding:11px 14px;border-radius:14px;border:1px solid var(--edge);background:rgba(255,255,255,.15);color:var(--ink)}
 input::placeholder{color:var(--muted)}
 select option{color:#0b3a4a}
+input[type="checkbox"]{width:18px;height:18px;accent-color:var(--accent)}
+input[type="color"]{width:44px;height:36px;padding:0;border:0;background:none;cursor:pointer}
 
-.top{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between;padding:4px 0 6px}
-.search{flex:1 1 260px;min-width:0}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:4px 0 8px}
+.search{flex:1 1 280px;min-width:0}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
-.hit{display:block;width:100%;text-align:left;margin-top:6px}
-#status{min-height:18px;margin:2px 0 8px}
+.hit{display:block;width:100%;text-align:left;margin-top:6px;border-radius:12px;font-weight:500}
+#status{min-height:18px;margin:2px 0 6px}
 
-.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 4px 22px}
-.temp{font-size:clamp(76px,20vw,132px);font-weight:200;line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 4px 26px}
+.temp{font-size:clamp(80px,20vw,136px);font-weight:200;line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .temp sup{font-size:.4em;vertical-align:top;margin-left:2px}
-.cond{font-size:21px;font-weight:600;margin-top:6px}
+.cond{font-size:22px;font-weight:600;margin-top:8px}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}
-.tile{background:var(--tile);border:1px solid var(--edge);border-radius:20px;padding:16px;min-width:0;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:14px}
+.tile{background:var(--tc,var(--tile));color:var(--tk,var(--ink));border:1px solid var(--edge);border-radius:24px;padding:18px;min-width:0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,30,40,.12)}
 .tile.wide{grid-column:1/-1}
-.tile h2{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.tile h2{margin:0 0 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tk,var(--accent))}
+.tile.custom h2{opacity:.85}
 .hidden-tile{opacity:.5}
-.editing .tile{outline:1px dashed var(--edge);outline-offset:2px}
-.big{font-size:34px;font-weight:300;font-variant-numeric:tabular-nums}
-.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--edge);font-size:15px}
+.editing .tile{outline:2px dashed var(--edge);outline-offset:3px}
+.big{font-size:36px;font-weight:300;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:15px}
 .row:last-child{border-bottom:0}
-.para{display:block;padding:8px 0;border-bottom:1px solid var(--edge)}
+.para{display:block;padding:9px 0;border-bottom:1px solid var(--edge)}
 .para:last-child{border-bottom:0}
-.para b{display:block;font-size:13px;color:var(--accent);margin-bottom:2px}
-.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#14303a;white-space:nowrap}
+.para b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tk,var(--accent));margin-bottom:3px}
+.pill{display:inline-block;padding:4px 11px;border-radius:999px;font-size:13px;font-weight:700;color:#14303a;white-space:nowrap}
 
 .scroll{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
-.hr{flex:0 0 64px;text-align:center;scroll-snap-align:start;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;gap:4px}
+.hr{flex:0 0 66px;text-align:center;scroll-snap-align:start;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 0;border-radius:18px;background:rgba(255,255,255,.08)}
 
-.bars{display:flex;align-items:flex-end;gap:4px;height:96px}
-.bar{flex:1;border-radius:6px 6px 2px 2px;min-height:3px;background:var(--accent)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:100px}
+.bar{flex:1;border-radius:7px 7px 3px 3px;min-height:4px;background:var(--accent)}
 
-.dayrow{display:grid;grid-template-columns:54px 32px 38px 1fr 38px;gap:8px;align-items:center;padding:6px 0;font-size:15px;font-variant-numeric:tabular-nums}
-.range{height:6px;border-radius:3px;background:var(--edge);position:relative}
-.range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#9fe6ff,var(--accent))}
+.dayrow{display:grid;grid-template-columns:58px 32px 38px 1fr 38px;gap:9px;align-items:center;padding:7px 0;font-size:15px;font-variant-numeric:tabular-nums}
+.range{height:7px;border-radius:4px;background:var(--edge);position:relative}
+.range i{position:absolute;top:0;bottom:0;border-radius:4px;background:linear-gradient(90deg,#9fe6ff,var(--accent))}
 
-.tap{width:100%;text-align:left;background:transparent;border:0;padding:0;color:inherit;border-radius:14px}
-.tools{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
-.tools button{padding:6px 10px;font-size:13px}
+.tap{width:100%;text-align:left;background:transparent;border:0;padding:0;color:inherit;border-radius:16px;font-weight:400}
+.tap:active{transform:none}
+.tools{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--edge)}
+.tools button{padding:6px 12px;font-size:13px}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%;margin-top:6px}
+.sw{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.7)}
+.sw.none{background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.5) 4px 6px)}
 .reset[hidden]{display:none}
+.toggles{display:grid;gap:6px;margin-top:6px}
+.toggles label{display:flex;align-items:center;gap:10px;font-size:15px}
 
 .modal{position:fixed;inset:0;background:rgba(5,25,35,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
 .modal.open{display:flex}
-.sheet{background:var(--bg2);color:var(--ink);width:min(640px,100%);max-height:88vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px;border:1px solid var(--edge)}
-@media (min-width:700px){.modal{align-items:center}.sheet{border-radius:24px}}
-.sheet h2{font-size:22px;margin:0 0 4px}
-.sheet h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:22px 0 4px}
+.sheet{background:var(--bg2);color:var(--ink);width:min(680px,100%);max-height:90vh;overflow:auto;border-radius:28px 28px 0 0;padding:22px;border:1px solid var(--edge)}
+@media (min-width:700px){.modal{align-items:center}.sheet{border-radius:28px}}
+.sheet h2{font-size:24px;margin:0 0 4px;font-weight:600}
+.sheet h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:24px 0 4px}
 .pl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--edge)}
 .pl small{grid-column:1/-1;color:var(--muted);line-height:1.5}
-.pl i{font-style:italic}
+.days{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;color:#0b3a4a;padding:10px 16px;border-radius:999px;font-size:14px;display:none;z-index:20;max-width:90vw}
+.wprev{display:flex;align-items:center;gap:14px;padding:16px;border-radius:24px;background:var(--wc,rgba(255,255,255,.2));color:var(--wk,#fff)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;color:#0b3a4a;padding:11px 18px;border-radius:999px;font-size:14px;display:none;z-index:20;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .toast.on{display:block}
-footer{margin-top:22px;font-size:13px}
+footer{margin-top:24px;font-size:13px;line-height:1.5}
 </style>
 </head>
 <body data-theme="sun">
@@ -103,7 +114,7 @@ footer{margin-top:22px;font-size:13px}
   </header>
   <div id="status" class="muted" role="status"></div>
   <main id="app"><p class="muted">Lade Wetter …</p></main>
-  <footer class="muted">Daten: Open-Meteo.com (CC BY 4.0). Pollen- und Luftwerte sind Modellwerte für Europa.</footer>
+  <footer class="muted">Wetter und Luft: Open-Meteo.com (CC BY 4.0). Luft ist ein Modellwert. Pollen: Deutscher Wetterdienst, Pollenflug-Gefahrenindex.</footer>
 </div>
 
 <div class="modal" id="pmodal"><div class="sheet" id="psheet" role="dialog" aria-modal="true" aria-label="Pollenflug"></div></div>
@@ -115,17 +126,19 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const pad = n => String(n).padStart(2,'0');
 
 const TILES = [
-  {id:'hourly',   title:'Nächste 24 Stunden', wide:true},
-  {id:'daily',    title:'7 Tage', wide:true},
-  {id:'rain',     title:'Regen'},
-  {id:'details',  title:'Details'},
-  {id:'sun',      title:'Sonne'},
-  {id:'pollen',   title:'Pollenflug'},
-  {id:'air',      title:'Luft'},
-  {id:'altitude', title:'Höhe über NN'},
-  {id:'horoscope',title:'Horoskop'},
-  {id:'widget',   title:'Startbildschirm-Widget'}
+  {id:'hourly',    title:'Nächste 24 Stunden', wide:true},
+  {id:'daily',     title:'7 Tage', wide:true},
+  {id:'rain',      title:'Regen'},
+  {id:'details',   title:'Details'},
+  {id:'sun',       title:'Sonne'},
+  {id:'pollen',    title:'Pollenflug (DWD)'},
+  {id:'air',       title:'Luft (Modell)'},
+  {id:'altitude',  title:'Höhe über NN'},
+  {id:'horoscope', title:'Horoskop'},
+  {id:'widget',    title:'Widget-Vorschau'}
 ];
+const SWATCHES = [['#27c3d8','Aqua'],['#ffd23f','Gelb'],['#8e9aa9','Grau'],['#ffffff','Weiß'],['#ff8a72','Koralle'],['#7fd8a8','Mint'],['#b49cff','Lila']];
+const WIDGET_BG = [['#0b6a88','Aqua'],['#3b4552','Grau'],['#ffd23f','Gelb'],['#ffffff','Weiß']];
 
 const WX = {
   0:['Klar','sun'], 1:['Überwiegend klar','sun'], 2:['Teils bewölkt','partly'], 3:['Bedeckt','cloud'],
@@ -155,22 +168,19 @@ const ICONS = {
 };
 const icon = (kind, size=44) => `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${ICONS[kind]||ICONS.cloud}</svg>`;
 
-const POLL = [
-  {k:'alder_pollen', n:'Erle', lat:'Alnus', p:'Februar bis April', t:'Frühblüher. Kann bei Birkenallergikern Beschwerden auslösen, weil sich die Pollen ähnlich verhalten.'},
-  {k:'birch_pollen', n:'Birke', lat:'Betula', p:'März bis Mai', t:'Stärkster Auslöser im Frühjahr. Kreuzreaktionen mit Äpfeln, Kirschen, Haselnüssen und Karotten sind möglich.'},
-  {k:'olive_pollen', n:'Olive', lat:'Olea europaea', p:'April bis Juni', t:'Vor allem im Mittelmeerraum relevant. In Deutschland selten, aber bei Reisen im Süden wichtig.'},
-  {k:'grass_pollen', n:'Gräser', lat:'Poaceae, u. a. Roggen, Timothe, Wiesenlieschgras', p:'Mai bis Juli', t:'Häufigster Auslöser im Sommer und bei vielen Menschen mit Heuschnupfen die Hauptursache.'},
-  {k:'mugwort_pollen', n:'Beifuß', lat:'Artemisia vulgaris', p:'Juli bis September', t:'Kreuzreaktionen mit Sellerie, Karotten, Fenchel und Gewürzen wie Kümmel sind möglich.'},
-  {k:'ragweed_pollen', n:'Ambrosia (Beifußblättriges Traubenkraut)', lat:'Ambrosia artemisiifolia', p:'August bis Oktober', t:'Sehr stark allergen, schon wenige Pollen können reagieren lassen. Kreuzreaktionen mit Melone, Banane und Sonnenblumenkernen.'}
+/* DWD-Pollenflug-Gefahrenindex: Schlüssel in der JSON-Datei, Anzeigename, Hinweis zur Pflanze. */
+const DWD = [
+  {k:'Hasel',    n:'Hasel',         p:'Januar bis März',     t:'Frühe Belastung. Kreuzreaktion mit Birke, Erle und Haselnüssen möglich.'},
+  {k:'Erle',     n:'Erle',          p:'Februar bis April',   t:'Kann bei Birkenallergikern ähnliche Beschwerden auslösen.'},
+  {k:'Esche',    n:'Esche',         p:'Februar bis April',   t:'Windbestäubt. In Städten mit vielen Eschen spürbar.'},
+  {k:'Birke',    n:'Birke',         p:'März bis Mai',        t:'Stärkster Frühjahrsauslöser. Kreuzreaktion mit Äpfeln, Kirschen und Karotten möglich.'},
+  {k:'Graeser',  n:'Süßgräser',     p:'Mai bis Juli',        t:'Häufigster Sommerauslöser und bei vielen Heuschnupfen-Betroffenen die Hauptursache.'},
+  {k:'Roggen',   n:'Roggen',        p:'Mai bis Juli',        t:'Verwandt mit den Süßgräsern, daher ähnliche Beschwerden.'},
+  {k:'Beifuss',  n:'Beifuß',        p:'Juli bis September',  t:'Kreuzreaktion mit Sellerie, Karotte, Fenchel und Kümmel möglich.'},
+  {k:'Ambrosia', n:'Ambrosie',      p:'August bis Oktober',  t:'Sehr stark allergen, schon wenige Pollen können reagieren lassen. Kreuzreaktion mit Melone, Banane und Sonnenblumenkernen. Funde können gemeldet werden.'}
 ];
-const OTHER = [
-  {n:'Hasel', p:'Januar bis März', t:'Frühblüher, Kreuzreaktion mit Birke und Erle.'},
-  {n:'Esche', p:'Februar bis April', t:'Windbestäubt, kann im Frühjahr Heuschnupfen auslösen.'},
-  {n:'Pappel', p:'Februar bis April', t:'Früh blühend, Pollen werden über weite Strecken getragen.'},
-  {n:'Eiche', p:'April bis Mai', t:'Starke Pollenproduktion, Auslöser bei empfindlichen Menschen.'},
-  {n:'Spitzwegerich', p:'Mai bis September', t:'Auf Wiesen häufig, Pollen können im Sommer Beschwerden machen.'},
-  {n:'Brennnessel', p:'Juni bis September', t:'Windbestäubt, Pollen gelten als Auslöser für Heuschnupfen.'}
-];
+const DWD_URL = 'https://opendata.dwd.de/climate_environment/health/alerts/s31fg.json';
+
 const SIGNS = [['Widder','♈','21.03.–19.04.'],['Stier','♉','20.04.–20.05.'],['Zwillinge','♊','21.05.–21.06.'],['Krebs','♋','22.06.–22.07.'],['Löwe','♌','23.07.–22.08.'],['Jungfrau','♍','23.08.–22.09.'],['Waage','♎','23.09.–22.10.'],['Skorpion','♏','23.10.–21.11.'],['Schütze','♐','22.11.–21.12.'],['Steinbock','♑','22.12.–19.01.'],['Wassermann','♒','20.01.–18.02.'],['Fische','♓','19.02.–20.03.']];
 const HORO = {
   Liebe:['Ein ehrliches Gespräch klärt heute mehr als lange Überlegungen.','Kleine Gesten fallen auf. Zeig, was dir wichtig ist.','Geduld tut gut, besonders wenn es um Nähe geht.','Ein unerwartetes Wiedersehen kann den Tag angenehm drehen.'],
@@ -179,19 +189,28 @@ const HORO = {
   Glück:['Kleine Zufälle bringen heute gute Laune.','Vertrau deinem Bauchgefühl bei kleinen Entscheidungen.','Ein Lächeln öffnet heute manche Tür.','Was du heute loslässt, macht morgen Platz.']
 };
 
+const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}});
 let prefs = loadPrefs();
 let editing = false;
-let S = {loc:{name:'Gelsenkirchen', lat:51.5177, lon:7.0857, alt:null, src:'Standard'}, data:null, sample:false, cached:false, updated:null};
+let S = {loc:{name:'Gelsenkirchen', lat:51.5177, lon:7.0857, alt:null, src:'Standard'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
 let IDX = 0, AIDX = 0;
 
 function store(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
 function fetchStore(key){ try{ return JSON.parse(localStorage.getItem(key)||'null'); }catch(e){ return null; } }
 function loadPrefs(){
+  const d = DEFAULT_PREFS(), p = fetchStore('wh-prefs') || {};
   const ids = TILES.map(t=>t.id);
-  const p = fetchStore('wh-prefs') || {};
   const order = (Array.isArray(p.order)?p.order:[]).filter(i=>ids.includes(i));
   ids.forEach(i=>{ if(!order.includes(i)) order.push(i); });
-  return {order, hidden:(Array.isArray(p.hidden)?p.hidden:[]).filter(i=>ids.includes(i)), sign:Number.isInteger(p.sign)?p.sign:0};
+  return {
+    order,
+    hidden:(Array.isArray(p.hidden)?p.hidden:[]).filter(i=>ids.includes(i)),
+    colors: p.colors && typeof p.colors === 'object' ? p.colors : {},
+    sign: Number.isInteger(p.sign) ? p.sign : 0,
+    pollenRegion: p.pollenRegion ?? null,
+    wColor: p.wColor || d.wColor,
+    wShow: Object.assign({}, d.wShow, p.wShow || {})
+  };
 }
 const savePrefs = () => store('wh-prefs', prefs);
 
@@ -202,6 +221,12 @@ function nowIndex(times, offset){
 }
 const minutesOf = s => { const [h,m] = s.slice(11,16).split(':').map(Number); return h*60+m; };
 const hm = mins => `${Math.floor(mins/60)} h ${pad(mins%60)} min`;
+
+/* Lesbare Schrift auf hellen und dunklen Farben */
+function inkFor(hex){
+  const n = parseInt(hex.slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  return (0.299*r + 0.587*g + 0.114*b) > 150 ? '#0b3a4a' : '#f7fcff';
+}
 
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
@@ -214,11 +239,12 @@ async function getJSON(url){
   return r.json();
 }
 const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
-const airURL = (lat,lon) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide,${POLL.map(p=>p.k).join(',')}&timezone=auto&forecast_days=2`;
+const airURL = (lat,lon) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&timezone=auto&forecast_days=2`;
 
 async function load(){
   const {lat, lon} = S.loc;
   $('#status').textContent = 'Aktualisiere …';
+  const pollenP = loadPollen();
   try{
     const [f, a] = await Promise.all([getJSON(forecastURL(lat,lon)), getJSON(airURL(lat,lon)).catch(()=>null)]);
     S.data = {f, a}; S.sample = false; S.cached = false;
@@ -228,14 +254,38 @@ async function load(){
     if(c && c.key === lat+','+lon){ S.data = {f:c.f, a:c.a}; S.sample = false; S.cached = true; }
     else { S.data = sampleData(); S.sample = true; S.cached = false; }
   }
+  await pollenP;
   S.updated = new Date();
   render();
 }
 
-/* Beispieldaten, falls keine Verbindung besteht und nichts gespeichert ist. */
+/* DWD-Pollendaten: Regionen aus der Datei lesen, Auswahl merken */
+async function loadPollen(){
+  try{
+    const j = await getJSON(DWD_URL);
+    const regs = (j.content || []).map(r => ({
+      id: String(r.partregion_id ?? r.region_id),
+      name: r.partregion_name || r.region_name || ('Region ' + (r.partregion_id ?? '')),
+      pollen: r.Pollen || {}
+    }));
+    S.pollen = {updated: j.last_update, regs};
+    S.pollenErr = false;
+    store('wh-pollen', S.pollen);
+    if(!prefs.pollenRegion || !regs.some(r => r.id === prefs.pollenRegion)){
+      const pref = regs.find(r => /Niederrhein|Ruhr|Westfäl/i.test(r.name)) || regs[0];
+      prefs.pollenRegion = pref ? pref.id : null; savePrefs();
+    }
+  }catch(e){
+    S.pollen = fetchStore('wh-pollen');
+    S.pollenErr = true;
+  }
+}
+const pollenRegion = () => S.pollen && S.pollen.regs ? S.pollen.regs.find(r => r.id === prefs.pollenRegion) || S.pollen.regs[0] : null;
+
+/* Beispieldaten nur für Wetter und Luft. Pollen werden nie erfunden. */
 function sampleData(){
   const start = Math.floor(Date.now()/864e5)*864e5, N = 168;
-  const t=[], tmp=[], pp=[], pr=[], code=[], uv=[], aqi=[], birch=[], grass=[];
+  const t=[], tmp=[], pp=[], pr=[], code=[], uv=[], aqi=[];
   for(let h=0; h<N; h++){
     const d = new Date(start + h*36e5), hr = d.getUTCHours(), day = Math.floor(h/24), rainDay = day%3===2;
     t.push(d.toISOString().slice(0,16));
@@ -244,11 +294,10 @@ function sampleData(){
     pr.push(rainDay ? (hr%4===0?1.4:0.3) : 0);
     code.push(rainDay ? (hr>=6&&hr<=22?61:3) : (hr>=8&&hr<=18?1:0));
     uv.push(hr>=7&&hr<=19 ? +(5*Math.sin((hr-7)/12*Math.PI)).toFixed(1) : 0);
-    aqi.push(24); birch.push(hr>=10&&hr<=16?70:40); grass.push(12);
+    aqi.push(24);
   }
   const i = nowIndex(t, 0);
   const days = [...Array(7)].map((_,k)=>new Date(start + k*864e5).toISOString().slice(0,10));
-  const zeros = days.map(()=>0);
   return {
     f:{
       elevation:60, utc_offset_seconds:0,
@@ -256,15 +305,16 @@ function sampleData(){
       hourly:{time:t, temperature_2m:tmp, precipitation_probability:pp, precipitation:pr, weather_code:code, uv_index:uv},
       daily:{time:days, weather_code:days.map((_,k)=>k%3===2?61:1), temperature_2m_max:days.map((_,k)=>+(19+(k%2)).toFixed(1)), temperature_2m_min:days.map((_,k)=>+(8+(k%3)).toFixed(1)), sunrise:days.map(d=>d+'T07:52'), sunset:days.map(d=>d+'T16:38'), precipitation_sum:days.map((_,k)=>k%3===2?9:0), precipitation_probability_max:days.map((_,k)=>k%3===2?80:15), uv_index_max:days.map(()=>5.5)}
     },
-    a:{
-      hourly:{time:t, european_aqi:aqi, pm10:t.map(()=>14), pm2_5:t.map(()=>7), ozone:t.map(()=>62), nitrogen_dioxide:t.map(()=>18), alder_pollen:t.map(()=>3), birch_pollen:birch, grass_pollen:grass, mugwort_pollen:zeros.length?t.map(()=>0):[], olive_pollen:t.map(()=>0), ragweed_pollen:t.map(()=>0)}
-    }
+    a:{ hourly:{time:t, european_aqi:aqi, pm10:t.map(()=>14), pm2_5:t.map(()=>7), ozone:t.map(()=>62), nitrogen_dioxide:t.map(()=>18)} }
   };
 }
 
 const aqBand = v => v==null ? ['–','#dfe7ee'] : v<=20 ? ['Gut','#a5e8c1'] : v<=40 ? ['Ordentlich','#c9f0a0'] : v<=60 ? ['Mäßig','#ffd23f'] : v<=80 ? ['Schlecht','#ff9f5a'] : v<=100 ? ['Sehr schlecht','#ff5d6c'] : ['Extrem schlecht','#b03a5b'];
-const plevel = v => v==null ? {t:'keine Daten', c:'#dfe7ee'} : v<1 ? {t:'keine', c:'#dfe7ee'} : v<=10 ? {t:'gering', c:'#a5e8c1'} : v<=50 ? {t:'mäßig', c:'#ffd23f'} : v<=200 ? {t:'hoch', c:'#ff9f5a'} : {t:'sehr hoch', c:'#ff5d6c'};
-const pollenVals = () => S.data && S.data.a ? POLL.map(p => ({...p, v: S.data.a.hourly[p.k] ? S.data.a.hourly[p.k][AIDX] : null})) : null;
+
+/* "0-1", "1-2", "3" -> höchster Wert als Zahl */
+const dwdNum = s => { if(s==null) return null; const m = String(s).match(/\d+/g); return m ? Math.max(...m.map(Number)) : null; };
+const dwdLevel = n => n==null ? {t:'keine Daten', c:'#dfe7ee'} : n===0 ? {t:'keine', c:'#dfe7ee'} : n<=1 ? {t:'gering', c:'#a5e8c1'} : n===2 ? {t:'mäßig', c:'#ffd23f'} : {t:'hoch', c:'#ff9f5a'};
+const dwdDay = (r, k) => r ? dwdNum(r.pollen[k] ? r.pollen[k].today : null) : null;
 
 function render(){
   const {f, a} = S.data;
@@ -282,13 +332,13 @@ function render(){
         <div class="cond">${txt}</div>
         <div class="muted">Gefühlt ${Math.round(c.apparent_temperature)}° · Höchst ${Math.round(f.daily.temperature_2m_max[0])}° · Tiefst ${Math.round(f.daily.temperature_2m_min[0])}°</div>
       </div>
-      <div aria-hidden="true">${icon(kind, 120)}</div>
+      <div aria-hidden="true">${icon(kind, 124)}</div>
     </section>`;
 
   const grid = prefs.order.map(id => tileHTML(id, editing)).join('');
   $('#app').innerHTML = hero + `<div class="grid">${grid}</div>`;
 
-  const label = S.sample ? 'Beispieldaten, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  const label = S.sample ? 'Beispieldaten für Wetter, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   $('#status').textContent = label + ' · ' + (S.loc.src==='GPS' ? 'GPS' : 'Ort: ' + S.loc.name);
   document.body.classList.toggle('editing', editing);
 }
@@ -298,12 +348,19 @@ function tileHTML(id, edit){
   const t = TILES.find(x=>x.id===id);
   const hidden = prefs.hidden.includes(id);
   if(hidden && !edit) return '';
+  const col = prefs.colors[id];
+  const style = col ? ` style="--tc:${col};--tk:${inkFor(col)}"` : '';
   const tools = edit ? `<div class="tools">
       <button type="button" data-act="up" data-id="${id}" aria-label="${t.title} nach oben">Nach oben</button>
       <button type="button" data-act="down" data-id="${id}" aria-label="${t.title} nach unten">Nach unten</button>
       <button type="button" data-act="toggle" data-id="${id}">${hidden ? 'Einblenden' : 'Ausblenden'}</button>
+      <div class="swatches" role="group" aria-label="Kachelfarbe">
+        <button type="button" class="sw none" data-act="color" data-id="${id}" data-c="" aria-label="Standardfarbe"></button>
+        ${SWATCHES.map(([hex,name]) => `<button type="button" class="sw" data-act="color" data-id="${id}" data-c="${hex}" style="background:${hex}" aria-label="${name}"></button>`).join('')}
+        <input type="color" data-colorpick="${id}" value="${col || '#27c3d8'}" aria-label="Eigene Farbe für ${t.title}">
+      </div>
     </div>` : '';
-  return `<section class="tile ${t.wide?'wide':''} ${hidden?'hidden-tile':''}" data-id="${id}"><h2>${t.title}</h2>${BUILDERS[id]()}${tools}</section>`;
+  return `<section class="tile ${t.wide?'wide':''} ${hidden?'hidden-tile':''} ${col?'custom':''}" data-id="${id}"${style}><h2>${t.title}</h2>${BUILDERS[id]()}${tools}</section>`;
 }
 
 BUILDERS.hourly = () => {
@@ -311,7 +368,7 @@ BUILDERS.hourly = () => {
   let cells = '';
   for(let k=0; k<24; k++){
     const j = IDX + k; if(j >= h.time.length) break;
-    cells += `<div class="hr"><div class="muted">${k===0?'Jetzt':h.time[j].slice(11,16)}</div>${icon(info(h.weather_code[j])[1], 34)}<div class="big" style="font-size:20px">${Math.round(h.temperature_2m[j])}°</div><div class="muted" style="font-size:12px">${Math.round(h.precipitation_probability[j] ?? 0)} %</div></div>`;
+    cells += `<div class="hr"><div class="muted">${k===0?'Jetzt':h.time[j].slice(11,16)}</div>${icon(info(h.weather_code[j])[1], 34)}<div class="big" style="font-size:21px">${Math.round(h.temperature_2m[j])}°</div><div class="muted" style="font-size:12px">${Math.round(h.precipitation_probability[j] ?? 0)} %</div></div>`;
   }
   return `<div class="scroll" tabindex="0">${cells}</div>`;
 };
@@ -334,7 +391,7 @@ BUILDERS.rain = () => {
   const summary = first ? `Regen wahrscheinlich ab ${first.t.slice(11,16)} (${first.p} %)` : 'In den nächsten 12 Stunden kaum Regen';
   const max = Math.max(40, ...probs.filter(Boolean).map(x=>x.p));
   const bars = probs.map(x => x ? `<div class="bar" title="${x.p} %" style="height:${Math.max(4, x.p/max*100)}%;background:${x.p>=40?'#b9c6d6':'var(--accent)'}"></div>` : '').join('');
-  return `<div class="big" style="font-size:21px;margin-bottom:12px">${summary}</div><div class="bars" role="img" aria-label="Regenwahrscheinlichkeit der nächsten 12 Stunden">${bars}</div><div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Jetzt</span><span>+12 Std.</span></div>`;
+  return `<div class="big" style="font-size:22px;margin-bottom:14px">${summary}</div><div class="bars" role="img" aria-label="Regenwahrscheinlichkeit der nächsten 12 Stunden">${bars}</div><div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Jetzt</span><span>+12 Std.</span></div>`;
 };
 
 BUILDERS.details = () => {
@@ -359,23 +416,24 @@ BUILDERS.sun = () => {
 };
 
 BUILDERS.pollen = () => {
-  const list = pollenVals();
-  if(!list) return '<p class="muted">Pollendaten gerade nicht verfügbar.</p>';
-  const active = list.filter(p => p.v >= 1).sort((x,y) => y.v - x.v);
+  const r = pollenRegion();
+  if(!r) return `<p class="muted" style="margin:0">${S.pollenErr ? 'Pollendaten des DWD gerade nicht erreichbar.' : 'Lade DWD-Pollendaten …'}</p>`;
+  const active = DWD.map(p => ({...p, v: dwdDay(r, p.k)})).filter(p => p.v >= 1).sort((x,y) => y.v - x.v);
   const body = active.length
-    ? active.slice(0,4).map(p => `<div class="row"><span>${p.n}</span><span class="pill" style="background:${plevel(p.v).c}">${plevel(p.v).t}</span></div>`).join('')
-    : '<p class="muted" style="margin:0">Gerade keine nennenswerten Pollen gemessen.</p>';
-  return `<button class="tap" type="button" data-act="pollen" aria-haspopup="dialog">${body}<p class="muted" style="margin:10px 0 0">Alle Pflanzen und Auslöser ansehen →</p></button>`;
+    ? active.slice(0,4).map(p => `<div class="row"><span>${p.n}</span><span class="pill" style="background:${dwdLevel(p.v).c}">${dwdLevel(p.v).t}</span></div>`).join('')
+    : '<p class="muted" style="margin:0">Heute keine nennenswerte Belastung.</p>';
+  const stale = S.pollenErr ? ' · Zwischengespeichert' : '';
+  return `<button class="tap" type="button" data-act="pollen" aria-haspopup="dialog">${body}<p class="muted" style="margin:12px 0 0">Region: ${esc(r.name)}${stale}<br>Alle Pflanzen und Vorhersage ansehen →</p></button>`;
 };
 
 BUILDERS.air = () => {
   const a = S.data.a;
   if(!a) return '<p class="muted">Luftdaten nicht verfügbar.</p>';
   const v = k => a.hourly[k] ? a.hourly[k][AIDX] : null;
-  const [lab, col] = aqBand(v('european_aqi'));
   const aqi = v('european_aqi');
+  const [lab, col] = aqBand(aqi);
   return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="big">${aqi==null?'–':Math.round(aqi)}</span><span class="pill" style="background:${col}">${lab}</span></div>
-    <p class="muted" style="margin:6px 0 10px">Europäischer Luftqualitätsindex</p>` +
+    <p class="muted" style="margin:8px 0 10px">Europäischer Luftqualitätsindex, Modellwert</p>` +
     [['PM10','pm10'],['PM2,5','pm2_5'],['Ozon','ozone'],['Stickstoffdioxid','nitrogen_dioxide']]
       .map(([n,k]) => `<div class="row"><span class="muted">${n}</span><span>${v(k)==null?'–':Math.round(v(k))} µg/m³</span></div>`).join('');
 };
@@ -397,30 +455,53 @@ BUILDERS.horoscope = () => {
     return `<div class="para"><b>${k}</b>${arr[(day*7 + si*5 + i*3) % arr.length]}</div>`;
   }).join('');
   const opts = SIGNS.map((s,i) => `<option value="${i}" ${i===si?'selected':''}>${s[1]} ${s[0]} (${s[2]})</option>`).join('');
-  return `<label class="muted" for="sign">Sternzeichen</label><select id="sign" style="margin:6px 0 10px">${opts}</select>${parts}<p class="muted" style="margin:10px 0 0">Nur zur Unterhaltung, keine Vorhersage.</p>`;
+  return `<label class="muted" for="sign">Sternzeichen</label><select id="sign" style="margin:6px 0 12px">${opts}</select>${parts}<p class="muted" style="margin:12px 0 0">Nur zur Unterhaltung, keine Vorhersage.</p>`;
 };
 
 BUILDERS.widget = () => {
   const c = S.data.f.current, [t, k] = info(c.weather_code);
-  return `<div style="display:flex;align-items:center;gap:14px;padding:14px;border-radius:22px;background:rgba(255,255,255,.18)">
-      ${icon(k, 48)}
-      <div><div class="big" style="font-size:30px">${Math.round(c.temperature_2m)}°</div><div class="muted">${t} · ${esc(S.loc.name)}</div></div>
+  const ink = inkFor(prefs.wColor);
+  const w = prefs.wShow;
+  const extra = [
+    w.wind ? `Wind ${Math.round(c.wind_speed_10m)} km/h` : null,
+    w.rain ? `Regen ${c.precipitation} mm` : null
+  ].filter(Boolean).join(' · ');
+  return `<div class="wprev" style="--wc:${prefs.wColor};--wk:${ink}">
+      ${icon(k, 52)}
+      <div style="min-width:0">
+        ${w.temp ? `<div class="big" style="font-size:32px;color:${ink}">${Math.round(c.temperature_2m)}°</div>` : ''}
+        <div style="font-size:14px;opacity:.9">${t} · ${esc(S.loc.name)}</div>
+        ${extra ? `<div style="font-size:13px;opacity:.85;margin-top:2px">${extra}</div>` : ''}
+      </div>
     </div>
-    <p class="muted" style="margin:10px 0 0">Das Startbildschirm-Widget läuft nativ in der Android-App und braucht den Browser nicht.</p>`;
+    <div class="swatches" role="group" aria-label="Widget-Hintergrund">
+      ${WIDGET_BG.map(([hex,name]) => `<button type="button" class="sw" data-act="wcolor" data-c="${hex}" style="background:${hex}" aria-label="Widget ${name}"></button>`).join('')}
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" data-wshow="temp" ${w.temp?'checked':''}> Temperatur zeigen</label>
+      <label><input type="checkbox" data-wshow="wind" ${w.wind?'checked':''}> Wind zeigen</label>
+      <label><input type="checkbox" data-wshow="rain" ${w.rain?'checked':''}> Regen zeigen</label>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Vorschau. Das echte Startbildschirm-Widget der Android-App übernimmt diese Einstellungen noch nicht.</p>`;
 };
 
 function openPollen(){
-  const list = pollenVals() || POLL.map(p => ({...p, v:null}));
-  $('#psheet').innerHTML = `
+  const r = pollenRegion();
+  const head = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-      <div><h2 id="ptitle">Pollenflug jetzt</h2><p class="muted" style="margin:0">${esc(S.loc.name)} · Pollen pro m³ Luft</p></div>
+      <div><h2 id="ptitle">Pollenflug heute</h2><p class="muted" style="margin:0">${r ? esc(r.name) : 'Keine Region'} · DWD-Pollenflug-Gefahrenindex</p></div>
       <button type="button" data-act="close">Schließen</button>
-    </div>
-    <h3>Pflanzen mit Live-Messung</h3>
-    ${list.map(p => { const L = plevel(p.v); return `<div class="pl"><strong>${p.n}</strong><span class="pill" style="background:${L.c}">${L.t}${p.v!=null?' · '+Math.round(p.v):''}</span><small><i>${p.lat}</i> · Blüte ${p.p}<br>${p.t}</small></div>`; }).join('')}
-    <h3>Weitere Pflanzen ohne Live-Messung</h3>
-    ${OTHER.map(o => `<div class="pl"><strong>${o.n}</strong><span class="muted">${o.p}</span><small>${o.t}</small></div>`).join('')}
-    <p class="muted" style="margin-top:16px">Die Werte sind Modellwerte für Europa. Bei starkem Flug Fenster geschlossen halten und nach dem Aufenthalt draußen Kleidung wechseln.</p>`;
+    </div>`;
+  const regionSel = S.pollen && S.pollen.regs ? `<h3>Region</h3><select id="pregion">${S.pollen.regs.map(x => `<option value="${esc(x.id)}" ${x.id===prefs.pollenRegion?'selected':''}>${esc(x.name)}</option>`).join('')}</select>` : '';
+  const rows = r ? DWD.map(p => {
+    const days = ['today','tomorrow','dayafter_to'].map((k,i) => {
+      const n = dwdNum(r.pollen[p.k] ? r.pollen[p.k][k] : null);
+      return `<span class="pill" style="background:${dwdLevel(n).c}">${['Heute','Morgen','Übermorgen'][i]}: ${dwdLevel(n).t}</span>`;
+    }).join(' ');
+    return `<div class="pl"><strong>${p.n}</strong><span class="days">${days}</span><small><i>Blüte ${p.p}</i><br>${p.t}</small></div>`;
+  }).join('') : '<p class="muted">Keine Pollendaten geladen.</p>';
+  $('#psheet').innerHTML = head + regionSel + `<h3>Pflanzen</h3>` + rows +
+    `<p class="muted" style="margin-top:18px">Quelle: Deutscher Wetterdienst, Datei s31fg.json. Stufen: keine, gering, mäßig, hoch. Bei starkem Flug Fenster geschlossen halten.</p>`;
   $('#pmodal').classList.add('open');
   $('#psheet').querySelector('button').focus();
 }
@@ -435,6 +516,10 @@ function move(id, dir){
 function toggleHide(id){
   const h = prefs.hidden, i = h.indexOf(id);
   i < 0 ? h.push(id) : h.splice(i, 1);
+  savePrefs(); render();
+}
+function setColor(id, c){
+  if(c) prefs.colors[id] = c; else delete prefs.colors[id];
   savePrefs(); render();
 }
 
@@ -479,6 +564,8 @@ document.addEventListener('click', e => {
   else if(act === 'up') move(id, -1);
   else if(act === 'down') move(id, 1);
   else if(act === 'toggle') toggleHide(id);
+  else if(act === 'color') setColor(id, b.dataset.c);
+  else if(act === 'wcolor'){ prefs.wColor = b.dataset.c; savePrefs(); render(); }
   else if(act === 'gps') useGPS();
   else if(act === 'edit'){
     editing = !editing;
@@ -488,19 +575,24 @@ document.addEventListener('click', e => {
     render();
   }
   else if(act === 'reset'){
-    prefs = {order:TILES.map(t=>t.id), hidden:[], sign:prefs.sign}; savePrefs(); render();
+    prefs = DEFAULT_PREFS(); prefs.sign = 0; savePrefs(); render();
     toast('Kacheln auf Standard zurückgesetzt.');
   }
 });
 
 document.addEventListener('change', e => {
-  if(e.target.id === 'sign'){ prefs.sign = +e.target.value; savePrefs(); render(); }
+  const t = e.target;
+  if(t.id === 'sign'){ prefs.sign = +t.value; savePrefs(); render(); }
+  else if(t.id === 'pregion'){ prefs.pollenRegion = t.value; savePrefs(); render(); openPollen(); }
+  else if(t.dataset.colorpick){ setColor(t.dataset.colorpick, t.value); }
+  else if(t.dataset.wshow){ prefs.wShow[t.dataset.wshow] = t.checked; savePrefs(); render(); }
 });
 document.addEventListener('keydown', e => { if(e.key === 'Escape') closeModal(); });
 
 (function init(){
   const saved = fetchStore('wh-loc');
   if(saved && typeof saved.lat === 'number') S.loc = saved;
+  S.pollen = fetchStore('wh-pollen');
   load();
   setInterval(load, 15*60*1000);
 })();
