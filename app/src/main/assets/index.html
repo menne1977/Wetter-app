@@ -94,6 +94,13 @@ input[type="color"]{width:44px;height:36px;padding:0;border:0;background:none;cu
 .days{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 
 .wprev{display:flex;align-items:center;gap:14px;padding:16px;border-radius:24px;background:var(--wc,rgba(255,255,255,.2));color:var(--wk,#fff)}
+.design h2{color:var(--ink)}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.presets button{padding:8px 14px}
+.drow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--edge)}
+.drow:last-of-type{border-bottom:0}
+.drow strong{min-width:70px;font-size:15px}
+.drow label{display:flex;gap:8px;align-items:center;font-size:14px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;color:#0b3a4a;padding:11px 18px;border-radius:999px;font-size:14px;display:none;z-index:20;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .toast.on{display:block}
 footer{margin-top:24px;font-size:13px;line-height:1.5}
@@ -189,7 +196,17 @@ const HORO = {
   Glück:['Kleine Zufälle bringen heute gute Laune.','Vertrau deinem Bauchgefühl bei kleinen Entscheidungen.','Ein Lächeln öffnet heute manche Tür.','Was du heute loslässt, macht morgen Platz.']
 };
 
-const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}});
+const DEFAULT_THEMES = {
+  sun:{bg1:'#27c3d8', bg2:'#0b6a88', accent:'#ffd23f'},
+  rain:{bg1:'#8e9aa9', bg2:'#3b4552', accent:'#d5dde6'}
+};
+const PRESETS = [
+  {name:'Aqua & Gelb', sun:{bg1:'#27c3d8', bg2:'#0b6a88', accent:'#ffd23f'}, rain:{bg1:'#8e9aa9', bg2:'#3b4552', accent:'#d5dde6'}},
+  {name:'Fröhlich', sun:{bg1:'#ff9ecd', bg2:'#ff6b4a', accent:'#fff4a3'}, rain:{bg1:'#9fb0c8', bg2:'#56637a', accent:'#e3e8ef'}},
+  {name:'Sommerwiese', sun:{bg1:'#8ee3a4', bg2:'#13866a', accent:'#fff27a'}, rain:{bg1:'#8e9aa9', bg2:'#3b4552', accent:'#d5dde6'}},
+  {name:'Nachtlila', sun:{bg1:'#b9a4ff', bg2:'#4b2e83', accent:'#ffd23f'}, rain:{bg1:'#7d82a8', bg2:'#262a48', accent:'#cfd4f5'}}
+];
+const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}, themes:{sun:{...DEFAULT_THEMES.sun}, rain:{...DEFAULT_THEMES.rain}}, tileBg:null});
 let prefs = loadPrefs();
 let editing = false;
 let S = {loc:{name:'Gelsenkirchen', lat:51.5177, lon:7.0857, alt:null, src:'Standard'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
@@ -209,7 +226,12 @@ function loadPrefs(){
     sign: Number.isInteger(p.sign) ? p.sign : 0,
     pollenRegion: p.pollenRegion ?? null,
     wColor: p.wColor || d.wColor,
-    wShow: Object.assign({}, d.wShow, p.wShow || {})
+    wShow: Object.assign({}, d.wShow, p.wShow || {}),
+    themes: {
+      sun: Object.assign({}, DEFAULT_THEMES.sun, (p.themes && p.themes.sun) || {}),
+      rain: Object.assign({}, DEFAULT_THEMES.rain, (p.themes && p.themes.rain) || {})
+    },
+    tileBg: p.tileBg || null
   };
 }
 const savePrefs = () => store('wh-prefs', prefs);
@@ -316,13 +338,50 @@ const dwdNum = s => { if(s==null) return null; const m = String(s).match(/\d+/g)
 const dwdLevel = n => n==null ? {t:'keine Daten', c:'#dfe7ee'} : n===0 ? {t:'keine', c:'#dfe7ee'} : n<=1 ? {t:'gering', c:'#a5e8c1'} : n===2 ? {t:'mäßig', c:'#ffd23f'} : {t:'hoch', c:'#ff9f5a'};
 const dwdDay = (r, k) => r ? dwdNum(r.pollen[k] ? r.pollen[k].today : null) : null;
 
+const hexA = (h, a) => { const n = parseInt(h.slice(1),16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
+
+/* Farben für Hintergrund, Akzent, Kacheln und Schrift; Sonne und Regen getrennt */
+function applyTheme(mode){
+  const t = prefs.themes[mode] || DEFAULT_THEMES[mode];
+  const s = document.body.style;
+  const dark = inkFor(t.bg2) === '#0b3a4a';
+  s.setProperty('--bg1', t.bg1);
+  s.setProperty('--bg2', t.bg2);
+  s.setProperty('--accent', t.accent);
+  s.setProperty('--ink', dark ? '#0b3a4a' : '#f7fcff');
+  s.setProperty('--muted', dark ? 'rgba(11,58,74,.78)' : 'rgba(247,252,255,.82)');
+  s.setProperty('--edge', dark ? 'rgba(11,58,74,.2)' : 'rgba(255,255,255,.24)');
+  s.setProperty('--chip', dark ? 'rgba(11,58,74,.12)' : 'rgba(255,255,255,.2)');
+  s.setProperty('--tile', prefs.tileBg ? hexA(prefs.tileBg, .85) : (dark ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.14)'));
+  if(prefs.tileBg) s.setProperty('--tk', inkFor(prefs.tileBg)); else s.removeProperty('--tk');
+}
+
+function designPanel(){
+  const row = m => {
+    const t = prefs.themes[m];
+    return `<div class="drow"><strong>${m==='sun'?'Sonne':'Regen'}</strong>
+      <label>Oben <input type="color" data-th="${m}" data-k="bg1" value="${t.bg1}"></label>
+      <label>Unten <input type="color" data-th="${m}" data-k="bg2" value="${t.bg2}"></label>
+      <label>Akzent <input type="color" data-th="${m}" data-k="accent" value="${t.accent}"></label></div>`;
+  };
+  return `<section class="tile wide design" aria-label="Farben"><h2>Farben</h2>
+    <div class="presets">${PRESETS.map((p,i) => `<button type="button" data-act="preset" data-i="${i}">${p.name}</button>`).join('')}</div>
+    ${row('sun')}${row('rain')}
+    <div class="drow"><strong>Kacheln</strong>
+      <label>Hintergrund <input type="color" data-tilebg value="${prefs.tileBg || '#ffffff'}"></label>
+      <button type="button" data-act="tilebg" data-c="">Glas (transparent)</button></div>
+    <p class="muted" style="margin:12px 0 0">Änderungen gelten sofort. Die Schrift wird automatisch hell oder dunkel gewählt.</p></section>`;
+}
+
 function render(){
   const {f, a} = S.data;
   IDX = nowIndex(f.hourly.time, f.utc_offset_seconds);
   AIDX = a ? nowIndex(a.hourly.time, f.utc_offset_seconds) : 0;
   const c = f.current;
   const [txt, kind] = info(c.weather_code);
-  document.body.dataset.theme = isRain(c.weather_code, c.precipitation) ? 'rain' : 'sun';
+  const mode = isRain(c.weather_code, c.precipitation) ? 'rain' : 'sun';
+  document.body.dataset.theme = mode;
+  applyTheme(mode);
 
   const hero = `
     <section class="hero" aria-label="Aktuelles Wetter">
@@ -336,7 +395,8 @@ function render(){
     </section>`;
 
   const grid = prefs.order.map(id => tileHTML(id, editing)).join('');
-  $('#app').innerHTML = hero + `<div class="grid">${grid}</div>`;
+  const design = editing ? designPanel() : '';
+  $('#app').innerHTML = hero + `<div class="grid">${design}${grid}</div>`;
 
   const label = S.sample ? 'Beispieldaten für Wetter, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   $('#status').textContent = label + ' · ' + (S.loc.src==='GPS' ? 'GPS' : 'Ort: ' + S.loc.name);
@@ -566,6 +626,11 @@ document.addEventListener('click', e => {
   else if(act === 'toggle') toggleHide(id);
   else if(act === 'color') setColor(id, b.dataset.c);
   else if(act === 'wcolor'){ prefs.wColor = b.dataset.c; savePrefs(); render(); }
+  else if(act === 'preset'){
+    const p = PRESETS[+b.dataset.i];
+    prefs.themes = {sun:{...p.sun}, rain:{...p.rain}}; savePrefs(); render();
+  }
+  else if(act === 'tilebg'){ prefs.tileBg = b.dataset.c || null; savePrefs(); render(); }
   else if(act === 'gps') useGPS();
   else if(act === 'edit'){
     editing = !editing;
@@ -585,6 +650,8 @@ document.addEventListener('change', e => {
   if(t.id === 'sign'){ prefs.sign = +t.value; savePrefs(); render(); }
   else if(t.id === 'pregion'){ prefs.pollenRegion = t.value; savePrefs(); render(); openPollen(); }
   else if(t.dataset.colorpick){ setColor(t.dataset.colorpick, t.value); }
+  else if(t.dataset.th){ prefs.themes[t.dataset.th][t.dataset.k] = t.value; savePrefs(); render(); }
+  else if(t.hasAttribute('data-tilebg')){ prefs.tileBg = t.value; savePrefs(); render(); }
   else if(t.dataset.wshow){ prefs.wShow[t.dataset.wshow] = t.checked; savePrefs(); render(); }
 });
 document.addEventListener('keydown', e => { if(e.key === 'Escape') closeModal(); });
