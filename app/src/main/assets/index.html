@@ -110,7 +110,7 @@ footer{margin-top:24px;font-size:13px;line-height:1.5}
 <div class="wrap">
   <header class="top">
     <form id="qform" class="search" role="search">
-      <input id="q" type="search" placeholder="Ort suchen, z. B. Gelsenkirchen" aria-label="Ort suchen" autocomplete="off">
+      <input id="q" type="search" placeholder="Ort suchen" aria-label="Ort suchen" autocomplete="off">
       <div id="hits"></div>
     </form>
     <div class="btns">
@@ -218,7 +218,7 @@ const DEFAULT_WX = {sun:'#ffd23f', cloud:'#f2f7fa', drop:'#9fe6ff'};
 const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, sign:0, pollenRegion:null, wColor:'#0b6a88', wShow:{temp:true, wind:true, rain:true}, themes:{sun:{...DEFAULT_THEMES.sun}, rain:{...DEFAULT_THEMES.rain}}, tileBg:null, wx:{...DEFAULT_WX}});
 let prefs = loadPrefs();
 let editing = false;
-let S = {loc:{name:'Gelsenkirchen', lat:51.5177, lon:7.0857, alt:null, src:'Standard'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
+let S = {loc:{name:'Kein Ort gewählt', lat:null, lon:null, alt:null, src:'none'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
 let IDX = 0, AIDX = 0;
 
 function store(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
@@ -274,19 +274,24 @@ async function getJSON(url){
 /* In der Android-App lädt Android die Daten (ohne CORS-Sperre), sonst der Browser. */
 const nativeCalls = {}; let nativeSeq = 0;
 window.__nativeDone = (id, body) => { const cb = nativeCalls[id]; delete nativeCalls[id]; if(cb) cb(body); };
-function nativeGet(url){
-  if(!(window.NativeNet && NativeNet.fetchAsync)) return getJSON(url);
+const hasNative = name => { try{ return !!(window.NativeNet && NativeNet[name]); }catch(e){ return false; } };
+function nativeCall(start, timeoutMs, emptyMsg){
   return new Promise((resolve, reject) => {
     const id = 'n' + (++nativeSeq);
-    const timer = setTimeout(() => { delete nativeCalls[id]; reject(new Error('Zeitüberschreitung')); }, 25000);
+    const timer = setTimeout(() => { delete nativeCalls[id]; reject(new Error('Zeitüberschreitung')); }, timeoutMs);
     nativeCalls[id] = body => {
       clearTimeout(timer);
-      if(!body) return reject(new Error('Keine Antwort von DWD'));
+      if(!body) return reject(new Error(emptyMsg));
       try{ resolve(JSON.parse(body)); }catch(e){ reject(e); }
     };
-    NativeNet.fetchAsync(url, id);
+    try{ start(id); }catch(e){ clearTimeout(timer); delete nativeCalls[id]; reject(e); }
   });
 }
+function nativeGet(url){
+  if(!hasNative('fetchAsync')) return getJSON(url);
+  return nativeCall(id => NativeNet.fetchAsync(url, id), 25000, 'Keine Antwort von DWD');
+}
+const nativeLocate = () => nativeCall(id => NativeNet.locate(id), 30000, 'Kein Standort');
 const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
 const airURL = (lat,lon) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&timezone=auto&forecast_days=2`;
 
@@ -294,6 +299,10 @@ async function load(){
   const {lat, lon} = S.loc;
   $('#status').textContent = 'Aktualisiere …';
   const pollenP = loadPollen();
+  if(lat == null || lon == null){
+    S.data = sampleData(); S.sample = true; S.cached = false;
+    await pollenP; S.updated = new Date(); render(); return;
+  }
   try{
     const [f, a] = await Promise.all([getJSON(forecastURL(lat,lon)), getJSON(airURL(lat,lon)).catch(()=>null)]);
     S.data = {f, a}; S.sample = false; S.cached = false;
@@ -321,7 +330,7 @@ async function loadPollen(){
     S.pollenErr = false;
     store('wh-pollen', S.pollen);
     if(!prefs.pollenRegion || !regs.some(r => r.id === prefs.pollenRegion)){
-      const pref = regs.find(r => /Niederrhein|Ruhr|Westfäl/i.test(r.name)) || regs[0];
+      const pref = regs[0];
       prefs.pollenRegion = pref ? pref.id : null; savePrefs();
     }
   }catch(e){
@@ -435,8 +444,9 @@ function render(){
   const design = editing ? designPanel() : '';
   $('#app').innerHTML = hero + `<div class="grid">${design}${grid}</div>`;
 
-  const label = S.sample ? 'Beispieldaten für Wetter, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-  $('#status').textContent = label + ' · ' + (S.loc.src==='GPS' ? 'GPS' : 'Ort: ' + S.loc.name);
+  const label = S.loc.src === 'none' ? 'Beispielwerte · Bitte „Mein Standort“ tippen oder einen Ort suchen'
+    : S.sample ? 'Beispieldaten für Wetter, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  $('#status').textContent = S.loc.src === 'none' ? label : label + ' · ' + (S.loc.src==='GPS' ? 'GPS: ' + S.loc.name : 'Ort: ' + S.loc.name);
   document.body.classList.toggle('editing', editing);
 }
 
@@ -514,13 +524,13 @@ BUILDERS.sun = () => {
 
 BUILDERS.pollen = () => {
   const r = pollenRegion();
-  if(!r) return `<p class="muted" style="margin:0">${S.pollenErr ? 'DWD-Pollendaten nicht erreichbar' + (S.pollenMsg ? ' (' + esc(S.pollenMsg) + ')' : '') + '. Bitte später erneut versuchen.' : 'Lade DWD-Pollendaten …'}</p>`;
+  if(!r) return `<button class="tap" type="button" data-act="pollen" aria-haspopup="dialog"><p class="muted" style="margin:0">${S.pollenErr ? 'DWD-Pollendaten nicht erreichbar' + (S.pollenMsg ? ' (' + esc(S.pollenMsg) + ')' : '') + '. Bitte später erneut versuchen.' : 'Lade DWD-Pollendaten …'}</p><p class="muted" style="margin:12px 0 0">Alle Pflanzen und Auslöser ansehen →</p></button>`;
   const active = DWD.map(p => ({...p, v: dwdDay(r, p.k)})).filter(p => p.v >= 1).sort((x,y) => y.v - x.v);
   const body = active.length
     ? active.slice(0,4).map(p => `<div class="row"><span>${p.n}</span><span class="pill" style="background:${dwdLevel(p.v).c}">${dwdLevel(p.v).t}</span></div>`).join('')
     : '<p class="muted" style="margin:0">Heute keine nennenswerte Belastung.</p>';
   const stale = S.pollenErr ? ' · Zwischengespeichert' : '';
-  return `<button class="tap" type="button" data-act="pollen" aria-haspopup="dialog">${body}<p class="muted" style="margin:12px 0 0">Region: ${esc(r.name)}${stale}<br>Alle Pflanzen und Vorhersage ansehen →</p></button>`;
+  return `<button class="tap" type="button" data-act="pollen" aria-haspopup="dialog">${body}<p class="muted" style="margin:12px 0 0">Region: ${esc(r.name)}${stale} (im Fenster änderbar)<br>Alle Pflanzen und Vorhersage ansehen →</p></button>`;
 };
 
 BUILDERS.air = () => {
@@ -540,8 +550,8 @@ BUILDERS.altitude = () => {
   const val = gps ? S.loc.alt : S.data.f.elevation;
   return `<div class="big">${val==null?'–':Math.round(val)} m</div>
     <p class="muted" style="margin:4px 0 10px">${gps ? 'GPS-Höhe des Geräts (kann ungenau sein)' : 'Geländehöhe über NN aus dem Höhenmodell von Open-Meteo'}</p>
-    <div class="row"><span class="muted">Breite</span><span>${S.loc.lat.toFixed(4)}°</span></div>
-    <div class="row"><span class="muted">Länge</span><span>${S.loc.lon.toFixed(4)}°</span></div>`;
+    <div class="row"><span class="muted">Breite</span><span>${S.loc.lat==null?'–':S.loc.lat.toFixed(4)+'°'}</span></div>
+    <div class="row"><span class="muted">Länge</span><span>${S.loc.lon==null?'–':S.loc.lon.toFixed(4)+'°'}</span></div>`;
 };
 
 BUILDERS.horoscope = () => {
@@ -579,7 +589,7 @@ BUILDERS.widget = () => {
       <label><input type="checkbox" data-wshow="wind" ${w.wind?'checked':''}> Wind zeigen</label>
       <label><input type="checkbox" data-wshow="rain" ${w.rain?'checked':''}> Regen zeigen</label>
     </div>
-    <p class="muted" style="margin:12px 0 0">Vorschau. Das echte Startbildschirm-Widget der Android-App übernimmt diese Einstellungen noch nicht.</p>`;
+    <p class="muted" style="margin:12px 0 0">Vorschau. Farbe und Anzeigen des echten Widgets stellst du beim Hinzufügen auf dem Startbildschirm ein (oder lange drücken). Das Widget zeigt denselben Ort wie die App.</p>`;
 };
 
 function openPollen(){
@@ -590,13 +600,13 @@ function openPollen(){
       <button type="button" data-act="close">Schließen</button>
     </div>`;
   const regionSel = S.pollen && S.pollen.regs ? `<h3>Region</h3><select id="pregion">${S.pollen.regs.map(x => `<option value="${esc(x.id)}" ${x.id===prefs.pollenRegion?'selected':''}>${esc(x.name)}</option>`).join('')}</select>` : '';
-  const rows = r ? DWD.map(p => {
+  const rows = DWD.map(p => {
     const days = ['today','tomorrow','dayafter_to'].map((k,i) => {
-      const n = dwdNum(r.pollen[p.k] ? r.pollen[p.k][k] : null);
+      const n = r ? dwdNum(r.pollen[p.k] ? r.pollen[p.k][k] : null) : null;
       return `<span class="pill" style="background:${dwdLevel(n).c}">${['Heute','Morgen','Übermorgen'][i]}: ${dwdLevel(n).t}</span>`;
     }).join(' ');
     return `<div class="pl"><strong>${p.n}</strong><span class="days">${days}</span><small><i>Blüte ${p.p}</i><br>${p.t}</small></div>`;
-  }).join('') : '<p class="muted">Keine Pollendaten geladen.</p>';
+  }).join('') + (r ? '' : '<p class="muted">Gerade keine DWD-Werte geladen. Die Pflanzen-Infos gelten trotzdem.</p>');
   $('#psheet').innerHTML = head + regionSel + `<h3>Pflanzen</h3>` + rows +
     `<p class="muted" style="margin-top:18px">Quelle: Deutscher Wetterdienst, Datei s31fg.json. Stufen: keine, gering, mäßig, hoch. Bei starkem Flug Fenster geschlossen halten.</p>`;
   $('#pmodal').classList.add('open');
@@ -620,13 +630,29 @@ function setColor(id, c){
   savePrefs(); render();
 }
 
-function useGPS(){
-  if(!navigator.geolocation){ toast('Standort ist auf diesem Gerät nicht verfügbar.'); return; }
-  toast('Standort wird gesucht …');
-  navigator.geolocation.getCurrentPosition(p => {
-    S.loc = {name:'Mein Standort', lat:p.coords.latitude, lon:p.coords.longitude, alt:p.coords.altitude, src:'GPS'};
-    store('wh-loc', S.loc); load();
-  }, () => toast('Standort nicht erlaubt. Bitte Ort suchen.'), {enableHighAccuracy:true, timeout:10000, maximumAge:600000});
+/* Ort setzen, speichern und an Android (Widget) weitergeben */
+function setLoc(loc){
+  S.loc = loc;
+  store('wh-loc', loc);
+  if(hasNative('saveLocation')){ try{ NativeNet.saveLocation(loc.lat, loc.lon, loc.name, loc.src); }catch(e){} }
+  load();
+}
+
+/* Standort: in der Android-App über Android (zuverlässiger), sonst über den Browser */
+function useGPS(quiet){
+  const fail = msg => { if(!quiet) toast(msg); };
+  if(!quiet) toast('Standort wird gesucht …');
+  if(hasNative('locate')){
+    nativeLocate()
+      .then(p => setLoc({name:p.name || 'Mein Standort', lat:p.lat, lon:p.lon, alt:(typeof p.alt === 'number' ? p.alt : null), src:'GPS'}))
+      .catch(() => fail('Kein Standort. Bitte Standort erlauben und GPS einschalten oder Ort suchen.'));
+    return;
+  }
+  if(!navigator.geolocation){ fail('Standort ist auf diesem Gerät nicht verfügbar. Bitte Ort suchen.'); return; }
+  navigator.geolocation.getCurrentPosition(
+    p => setLoc({name:'Mein Standort', lat:p.coords.latitude, lon:p.coords.longitude, alt:p.coords.altitude, src:'GPS'}),
+    () => fail('Standort nicht erlaubt. Bitte Ort suchen.'),
+    {enableHighAccuracy:true, timeout:15000, maximumAge:600000});
 }
 
 let hits = [];
@@ -652,8 +678,9 @@ document.addEventListener('click', e => {
   if(!b) return;
   if(b.dataset.hit !== undefined){
     const x = hits[+b.dataset.hit];
-    S.loc = {name: x.name, lat:x.latitude, lon:x.longitude, alt:null, src:'Suche'};
-    store('wh-loc', S.loc); $('#hits').innerHTML = ''; $('#q').value = ''; load(); return;
+    if(!x) return;
+    $('#hits').innerHTML = ''; $('#q').value = '';
+    setLoc({name: x.name, lat:x.latitude, lon:x.longitude, alt:null, src:'Suche'}); return;
   }
   const act = b.dataset.act, id = b.dataset.id;
   if(act === 'pollen') openPollen();
@@ -670,7 +697,7 @@ document.addEventListener('click', e => {
   else if(act === 'tilebg'){ prefs.tileBg = b.dataset.c || null; savePrefs(); render(); }
   else if(act === 'inkauto'){ delete prefs.themes[b.dataset.th].ink; savePrefs(); render(); }
   else if(act === 'wxreset'){ prefs.wx = {...DEFAULT_WX}; savePrefs(); render(); }
-  else if(act === 'gps') useGPS();
+  else if(act === 'gps') useGPS(false);
   else if(act === 'edit'){
     editing = !editing;
     b.textContent = editing ? 'Fertig' : 'Anordnen';
@@ -698,10 +725,18 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape') closeModal();
 
 (function init(){
   const saved = fetchStore('wh-loc');
-  if(saved && typeof saved.lat === 'number') S.loc = saved;
   S.pollen = fetchStore('wh-pollen');
-  load();
-  setInterval(load, 15*60*1000);
+  // Alter fester Standardort aus früheren Versionen zählt nicht als gewählter Ort
+  if(saved && typeof saved.lat === 'number' && saved.src !== 'Standard'){
+    S.loc = saved;
+    if(hasNative('saveLocation')){ try{ NativeNet.saveLocation(saved.lat, saved.lon, saved.name, saved.src); }catch(e){} }
+    load();
+    if(saved.src === 'GPS') useGPS(true);   // Standort still auffrischen
+  } else {
+    load();
+    useGPS(false);                          // erster Start: Standort abfragen
+  }
+  setInterval(() => { if(S.loc.src === 'GPS') useGPS(true); else load(); }, 15*60*1000);
 })();
 </script>
 </body>

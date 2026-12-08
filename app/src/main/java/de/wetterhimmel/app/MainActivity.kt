@@ -13,6 +13,9 @@ import android.webkit.WebViewClient
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private lateinit var native: NativeNet
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,18 +32,23 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
         }
         web.webViewClient = WebViewClient()
-        web.addJavascriptInterface(NativeNet(web), "NativeNet")
+        native = NativeNet(this, web)
+        web.addJavascriptInterface(native, "NativeNet")
+
+        // Nur Ersatzweg: Die Seite nutzt normalerweise NativeNet.locate.
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                // Die App fragt nur nach dem Standort, wenn der Schalter in den Einstellungen aktiv ist.
-                callback?.invoke(origin, true, false)
-                if (!hasLocationPermission()) {
+                if (LocationHelper.hasPermission(this@MainActivity)) {
+                    callback?.invoke(origin, true, false)
+                } else {
+                    pendingGeoOrigin = origin
+                    pendingGeoCallback = callback
                     requestPermissions(
                         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                        1
+                        REQ_WEB_GEO
                     )
                 }
             }
@@ -49,11 +57,26 @@ class MainActivity : Activity() {
         web.loadUrl("file:///android_asset/index.html")
     }
 
-    private fun hasLocationPermission(): Boolean =
-        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+        when (requestCode) {
+            NativeNet.REQ_LOCATION -> native.onPermissionResult(granted)
+            REQ_WEB_GEO -> {
+                pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
+                pendingGeoCallback = null
+                pendingGeoOrigin = null
+            }
+        }
+        if (granted) WeatherWidget.updateAll(this)
+    }
 
     @Deprecated("Platform-Rückruf, für WebView-Verlauf weiterhin nötig")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    companion object {
+        private const val REQ_WEB_GEO = 42
     }
 }

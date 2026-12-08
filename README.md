@@ -10,7 +10,7 @@ Android-App (WebView) mit deutscher Wetter- und Himmels-Oberfläche plus Startbi
 - Planeten und Sonnen-Sternzeichen, Horoskop-Kachel, Kalender-Kachel
 - Kacheln ein- und ausschalten und per ⠿-Griff verschieben (wird gespeichert)
 - Hintergrund-Animation ein- und ausschaltbar (Regen, Schnee, Sonne, Wolken, Nebel, Gewitter)
-- Widget für den Startbildschirm mit aktueller Temperatur (Gelsenkirchen)
+- Widget für den Startbildschirm in 1x1, 2x1, 2x2, 4x2 und 4x4, Ort per GPS wie in der App, Antippen öffnet die App
 
 ## Daten
 Wetter und Pollen: [Open-Meteo](https://open-meteo.com), kostenlos ohne API-Schlüssel.
@@ -26,4 +26,4 @@ Alternativ in Android Studio öffnen und „Build > Build APK(s)“ wählen.
 ## Hinweise
 - Die Hauptoberfläche liegt als `app/src/main/assets/index.html` vor. Änderungen dort wirken direkt in der App.
 - Planeten- und Mondpositionen sind vereinfacht (ca. ±1°). Für Astrologie sind sie ausreichend, für Sternwarten nicht.
-- Das Widget zeigt nur Temperatur und Wetterlage für Gelsenkirchen. Eigener Standort im Widget wäre ein nächster Schritt.
+- Das Widget zeigt denselben Ort wie die App. Bei „Mein Standort“ folgt es dem letzten bekannten Standort des Handys.
