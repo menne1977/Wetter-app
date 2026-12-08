@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sonne: gelber Kreis mit Strahlen, im Sicherheitsbereich des Adaptive Icons -->
+    <path
+        android:fillColor="#FFD23F"
+        android:pathData="M40,24a16,16 0 1,0 0.01,0z" />
+    <path
+        android:strokeColor="#FFD23F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M40,12V18 M12,40H18 M62,40H68 M25.2,25.2L20.9,20.9 M54.8,25.2L59.1,20.9" />
+    <!-- Wolke: vorne rechts, leicht vergrößert -->
+    <group
+        android:scaleX="1.8"
+        android:scaleY="1.8"
+        android:translateX="20"
+        android:translateY="20">
+        <path
+            android:fillColor="#F2F7FA"
+            android:pathData="M14,36h22a8,8 0 0 0 0,-16a11,11 0 0 0 -21,3a6,6 0 0 0 -1,13z" />
+    </group>
+</vector>
