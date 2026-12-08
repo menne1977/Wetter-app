@@ -685,10 +685,11 @@ BUILDERS.air = () => {
 };
 
 BUILDERS.altitude = () => {
-  const gps = S.loc.src === 'GPS' && S.loc.alt != null;
-  const val = gps ? S.loc.alt : S.data.f.elevation;
+  // Immer das Geländemodell (Höhe über Normalnull), nicht die GPS-Höhe: die ist auf das WGS84-Ellipsoid bezogen
+  // und liegt in Deutschland rund 40 bis 50 m über NN.
+  const val = S.data.f.elevation;
   return `<div class="big">${val==null?'–':Math.round(val)} m</div>
-    <p class="muted" style="margin:4px 0 10px">${gps ? 'GPS-Höhe des Geräts (kann ungenau sein)' : 'Geländehöhe über NN aus dem Höhenmodell von Open-Meteo'}</p>
+    <p class="muted" style="margin:4px 0 10px">Höhe über Normalnull (NN) aus dem Geländemodell von Open-Meteo</p>
     <div class="row"><span class="muted">Breite</span><span>${S.loc.lat==null?'–':S.loc.lat.toFixed(4)+'°'}</span></div>
     <div class="row"><span class="muted">Länge</span><span>${S.loc.lon==null?'–':S.loc.lon.toFixed(4)+'°'}</span></div>`;
 };
