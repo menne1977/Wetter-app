@@ -295,7 +295,11 @@ const nativeLocate = () => nativeCall(id => NativeNet.locate(id), 30000, 'Kein S
 const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
 
 /* Luft: echte Messwerte der Stationen des Umweltbundesamts (UBA) */
-const UBA = 'https://luftdaten.umweltbundesamt.de/api-proxy/';
+/* Zwei Schnittstellen des Umweltbundesamts: v4 (Station per Code) und v2 (Station per Nummer). Es wird der Reihe nach probiert. */
+const UBA_BASES = [
+  {url:'https://luftdaten.umweltbundesamt.de/api-proxy/', by:'code'},
+  {url:'https://www.umweltbundesamt.de/api/air_data/v2/', by:'id'}
+];
 const UBA_COMP = {9:'PM2,5', 1:'PM10', 3:'Ozon', 5:'Stickstoffdioxid', 4:'Schwefeldioxid'};
 /* Stufen nach dem EU-Luftqualitätsindex der EEA, Stundenwerte in µg/m³: Obergrenzen der Stufen 1 bis 5 */
 const EAQI = {9:[5,15,50,90,140], 1:[15,45,120,195,270], 5:[10,25,60,100,150], 3:[60,120,180,240,380], 4:[20,40,125,190,320]};
@@ -332,9 +336,15 @@ async function ubaStations(){
   const c = fetchStore('wh-uba-st');
   if(c && c.t && Date.now() - c.t < 7*864e5 && Array.isArray(c.list) && c.list.length) return c.list;
   const d = berlinDate(0);
-  const j = await nativeGet(`${UBA}meta/json?use=airquality&date_from=${d}&date_to=${d}&time_from=1&time_to=24&lang=de`, 'Umweltbundesamt');
-  const list = parseStations(j);
-  if(!list.length) throw new Error('Stationsliste nicht lesbar');
+  let list = [], lastErr = null;
+  for(const b of UBA_BASES){
+    try{
+      const j = await nativeGet(`${b.url}meta/json?use=airquality&date_from=${d}&date_to=${d}&time_from=1&time_to=24&lang=de`, 'Umweltbundesamt');
+      list = parseStations(j);
+      if(list.length) break;
+    }catch(e){ lastErr = e; }
+  }
+  if(!list.length) throw new Error(lastErr ? lastErr.message : 'Stationsliste nicht lesbar');
   store('wh-uba-st', {t:Date.now(), list});
   return list;
 }
@@ -376,13 +386,16 @@ async function loadAir(){
     const near = stations.map(s => ({...s, km: distKm(lat, lon, s.lat, s.lon)}))
       .filter(s => s.km <= 60).sort((a, b) => a.km - b.km).slice(0, 6);
     if(!near.length){ S.airErr = 'Keine Messstation im Umkreis von 60 km.'; return; }
-    for(const s of near){
-      let j;
-      try{
-        j = await nativeGet(`${UBA}airquality/json?date_from=${berlinDate(-1)}&date_to=${berlinDate(0)}&time_from=1&time_to=24&station=${encodeURIComponent(s.code)}`, 'Umweltbundesamt');
-      }catch(e){ continue; }
-      const r = parseAir(j, s);
-      if(r){ S.air = {...r, station:s}; store('wh-air', {key, air:S.air}); return; }
+    for(const s of near.slice(0, 4)){
+      for(const b of UBA_BASES){
+        let j;
+        try{
+          const st = encodeURIComponent(b.by === 'id' ? s.id : s.code);
+          j = await nativeGet(`${b.url}airquality/json?date_from=${berlinDate(-1)}&date_to=${berlinDate(0)}&time_from=1&time_to=24&station=${st}`, 'Umweltbundesamt');
+        }catch(e){ continue; }
+        const r = parseAir(j, s);
+        if(r){ S.air = {...r, station:s}; store('wh-air', {key, air:S.air}); return; }
+      }
     }
     S.airErr = 'Die nächsten Messstationen melden gerade keine aktuellen Werte.';
   }catch(e){

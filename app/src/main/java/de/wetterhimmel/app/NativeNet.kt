@@ -18,7 +18,8 @@ class NativeNet(private val activity: Activity, private val web: WebView) {
 
     private val allowedPrefixes = listOf(
         "https://opendata.dwd.de/",
-        "https://luftdaten.umweltbundesamt.de/"
+        "https://luftdaten.umweltbundesamt.de/",
+        "https://www.umweltbundesamt.de/api/air_data/"
     )
     private var pendingLocate: String? = null
 
