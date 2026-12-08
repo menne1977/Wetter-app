@@ -29,6 +29,7 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
         }
         web.webViewClient = WebViewClient()
+        web.addJavascriptInterface(NativeNet(web), "NativeNet")
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String?,

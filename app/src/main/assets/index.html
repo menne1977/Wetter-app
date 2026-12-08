@@ -270,6 +270,23 @@ async function getJSON(url){
   if(!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
+
+/* In der Android-App lädt Android die Daten (ohne CORS-Sperre), sonst der Browser. */
+const nativeCalls = {}; let nativeSeq = 0;
+window.__nativeDone = (id, body) => { const cb = nativeCalls[id]; delete nativeCalls[id]; if(cb) cb(body); };
+function nativeGet(url){
+  if(!(window.NativeNet && NativeNet.fetchAsync)) return getJSON(url);
+  return new Promise((resolve, reject) => {
+    const id = 'n' + (++nativeSeq);
+    const timer = setTimeout(() => { delete nativeCalls[id]; reject(new Error('Zeitüberschreitung')); }, 25000);
+    nativeCalls[id] = body => {
+      clearTimeout(timer);
+      if(!body) return reject(new Error('Keine Antwort von DWD'));
+      try{ resolve(JSON.parse(body)); }catch(e){ reject(e); }
+    };
+    NativeNet.fetchAsync(url, id);
+  });
+}
 const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
 const airURL = (lat,lon) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&timezone=auto&forecast_days=2`;
 
@@ -294,7 +311,7 @@ async function load(){
 /* DWD-Pollendaten: Regionen aus der Datei lesen, Auswahl merken */
 async function loadPollen(){
   try{
-    const j = await getJSON(DWD_URL);
+    const j = await nativeGet(DWD_URL);
     const regs = (j.content || []).map(r => ({
       id: String(r.partregion_id ?? r.region_id),
       name: r.partregion_name || r.region_name || ('Region ' + (r.partregion_id ?? '')),
@@ -310,6 +327,7 @@ async function loadPollen(){
   }catch(e){
     S.pollen = fetchStore('wh-pollen');
     S.pollenErr = true;
+    S.pollenMsg = e && e.message ? e.message : 'Fehler';
   }
 }
 const pollenRegion = () => S.pollen && S.pollen.regs ? S.pollen.regs.find(r => r.id === prefs.pollenRegion) || S.pollen.regs[0] : null;
@@ -496,7 +514,7 @@ BUILDERS.sun = () => {
 
 BUILDERS.pollen = () => {
   const r = pollenRegion();
-  if(!r) return `<p class="muted" style="margin:0">${S.pollenErr ? 'Pollendaten des DWD gerade nicht erreichbar.' : 'Lade DWD-Pollendaten …'}</p>`;
+  if(!r) return `<p class="muted" style="margin:0">${S.pollenErr ? 'DWD-Pollendaten nicht erreichbar' + (S.pollenMsg ? ' (' + esc(S.pollenMsg) + ')' : '') + '. Bitte später erneut versuchen.' : 'Lade DWD-Pollendaten …'}</p>`;
   const active = DWD.map(p => ({...p, v: dwdDay(r, p.k)})).filter(p => p.v >= 1).sort((x,y) => y.v - x.v);
   const body = active.length
     ? active.slice(0,4).map(p => `<div class="row"><span>${p.n}</span><span class="pill" style="background:${dwdLevel(p.v).c}">${dwdLevel(p.v).t}</span></div>`).join('')
