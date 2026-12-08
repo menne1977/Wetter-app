@@ -121,7 +121,7 @@ footer{margin-top:24px;font-size:13px;line-height:1.5}
   </header>
   <div id="status" class="muted" role="status"></div>
   <main id="app"><p class="muted">Lade Wetter …</p></main>
-  <footer class="muted">Wetter und Luft: Open-Meteo.com (CC BY 4.0). Luft ist ein Modellwert. Pollen: Deutscher Wetterdienst, Pollenflug-Gefahrenindex.</footer>
+  <footer class="muted">Wettervorhersage: Open-Meteo.com (CC BY 4.0). Luft: gemessene Werte der Messstationen des Umweltbundesamts und der Länder. Pollen: Deutscher Wetterdienst, Pollenflug-Gefahrenindex (Vorhersage).</footer>
 </div>
 
 <div class="modal" id="pmodal"><div class="sheet" id="psheet" role="dialog" aria-modal="true" aria-label="Pollenflug"></div></div>
@@ -139,7 +139,7 @@ const TILES = [
   {id:'details',   title:'Details'},
   {id:'sun',       title:'Sonne'},
   {id:'pollen',    title:'Pollenflug (DWD)'},
-  {id:'air',       title:'Luft (Modell)'},
+  {id:'air',       title:'Luft (Messwerte)'},
   {id:'altitude',  title:'Höhe über NN'},
   {id:'horoscope', title:'Horoskop'},
   {id:'widget',    title:'Widget-Vorschau'}
@@ -219,7 +219,7 @@ const DEFAULT_PREFS = () => ({order:TILES.map(t=>t.id), hidden:[], colors:{}, si
 let prefs = loadPrefs();
 let editing = false;
 let S = {loc:{name:'Kein Ort gewählt', lat:null, lon:null, alt:null, src:'none'}, data:null, pollen:null, pollenErr:false, sample:false, cached:false, updated:null};
-let IDX = 0, AIDX = 0;
+let IDX = 0;
 
 function store(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
 function fetchStore(key){ try{ return JSON.parse(localStorage.getItem(key)||'null'); }catch(e){ return null; } }
@@ -287,32 +287,131 @@ function nativeCall(start, timeoutMs, emptyMsg){
     try{ start(id); }catch(e){ clearTimeout(timer); delete nativeCalls[id]; reject(e); }
   });
 }
-function nativeGet(url){
+function nativeGet(url, who){
   if(!hasNative('fetchAsync')) return getJSON(url);
-  return nativeCall(id => NativeNet.fetchAsync(url, id), 25000, 'Keine Antwort von DWD');
+  return nativeCall(id => NativeNet.fetchAsync(url, id), 25000, 'Keine Antwort von ' + (who || 'DWD'));
 }
 const nativeLocate = () => nativeCall(id => NativeNet.locate(id), 30000, 'Kein Standort');
 const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
-const airURL = (lat,lon) => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&timezone=auto&forecast_days=2`;
+
+/* Luft: echte Messwerte der Stationen des Umweltbundesamts (UBA) */
+const UBA = 'https://luftdaten.umweltbundesamt.de/api-proxy/';
+const UBA_COMP = {9:'PM2,5', 1:'PM10', 3:'Ozon', 5:'Stickstoffdioxid', 4:'Schwefeldioxid'};
+/* Stufen nach dem EU-Luftqualitätsindex der EEA, Stundenwerte in µg/m³: Obergrenzen der Stufen 1 bis 5 */
+const EAQI = {9:[5,15,50,90,140], 1:[15,45,120,195,270], 5:[10,25,60,100,150], 3:[60,120,180,240,380], 4:[20,40,125,190,320]};
+const EAQI_LAB = [['Gut','#a5e8c1'],['Ausreichend','#c9f0a0'],['Mäßig','#ffd23f'],['Schlecht','#ff9f5a'],['Sehr schlecht','#ff5d6c'],['Extrem schlecht','#b03a5b']];
+const eaqiLevel = (c, v) => { const t = EAQI[c]; if(!t) return -1; let i = 0; while(i < t.length && v > t[i]) i++; return i; };
+const berlinNow = () => new Date().toLocaleString('sv-SE', {timeZone:'Europe/Berlin'});
+const berlinDate = off => new Date(Date.now() + off*864e5).toLocaleDateString('sv-SE', {timeZone:'Europe/Berlin'});
+const distKm = (la1, lo1, la2, lo2) => {
+  const r = Math.PI/180, a = Math.sin((la2-la1)*r/2)**2 + Math.cos(la1*r)*Math.cos(la2*r)*Math.sin((lo2-lo1)*r/2)**2;
+  return 12742 * Math.asin(Math.sqrt(a));
+};
+
+/* Stationsliste aus den Metadaten, einmal pro Woche neu laden */
+function parseStations(j){
+  const src = j && (j.stations || (j.data && j.data.stations));
+  if(!src || typeof src !== 'object') return [];
+  const out = [];
+  for(const [key, v] of Object.entries(src)){
+    const f = Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : null);
+    if(!f) continue;
+    let lon = null, lat = null;
+    for(let i = 0; i < f.length - 1; i++){
+      const a = parseFloat(f[i]), b = parseFloat(f[i+1]);
+      if(a >= 5 && a <= 16 && b >= 47 && b <= 56 && String(f[i]).includes('.')){ lon = a; lat = b; break; }
+    }
+    if(lat == null) continue;
+    if(/^\d{4}-/.test(String(f[5])) && /^\d{4}-/.test(String(f[6]))) continue;   // Station außer Betrieb
+    out.push({id:String(key), code:/^DE[A-Z0-9]+$/.test(String(f[1])) ? String(f[1]) : String(key),
+              name:String(f[2] || ''), city:String(f[3] || ''), lat, lon});
+  }
+  return out;
+}
+async function ubaStations(){
+  const c = fetchStore('wh-uba-st');
+  if(c && c.t && Date.now() - c.t < 7*864e5 && Array.isArray(c.list) && c.list.length) return c.list;
+  const d = berlinDate(0);
+  const j = await nativeGet(`${UBA}meta/json?use=airquality&date_from=${d}&date_to=${d}&time_from=1&time_to=24&lang=de`, 'Umweltbundesamt');
+  const list = parseStations(j);
+  if(!list.length) throw new Error('Stationsliste nicht lesbar');
+  store('wh-uba-st', {t:Date.now(), list});
+  return list;
+}
+
+/* Antwort einer Station: neuester Messwert je Schadstoff, höchstens 8 Stunden alt */
+function parseAir(j, st){
+  const d = j && j.data;
+  if(!d || typeof d !== 'object') return null;
+  const keys = Object.keys(d);
+  const k = keys.find(x => x === st.id || x === st.code) ?? (keys.length === 1 ? keys[0] : null);
+  const entry = k != null ? d[k] : null;
+  if(!entry || typeof entry !== 'object') return null;
+  const times = Object.keys(entry).sort();
+  const vals = {};
+  for(let i = times.length - 1; i >= 0 && times.length - i <= 8; i--){
+    const row = entry[times[i]];
+    if(!Array.isArray(row)) continue;
+    for(const el of row){
+      if(!Array.isArray(el) || el.length < 2) continue;
+      const c = +el[0], v = el[1];
+      if(UBA_COMP[c] && vals[c] === undefined && v !== null && v !== '' && isFinite(+v)) vals[c] = {v:+v, t:times[i]};
+    }
+  }
+  const comps = Object.keys(vals).map(Number);
+  if(!comps.length) return null;
+  const latest = comps.map(c => vals[c].t).sort().pop();
+  const ts = s => Date.parse(String(s).replace(' ', 'T').slice(0, 19) + 'Z');
+  if((ts(berlinNow()) - ts(latest)) / 36e5 > 8) return null;
+  return {vals, latest};
+}
+
+async function loadAir(){
+  S.air = null; S.airErr = null;
+  const {lat, lon} = S.loc;
+  if(lat == null || lon == null){ S.airErr = 'Für Messwerte wird ein Standort gebraucht.'; return; }
+  const key = lat.toFixed(2) + ',' + lon.toFixed(2);
+  try{
+    const stations = await ubaStations();
+    const near = stations.map(s => ({...s, km: distKm(lat, lon, s.lat, s.lon)}))
+      .filter(s => s.km <= 60).sort((a, b) => a.km - b.km).slice(0, 6);
+    if(!near.length){ S.airErr = 'Keine Messstation im Umkreis von 60 km.'; return; }
+    for(const s of near){
+      let j;
+      try{
+        j = await nativeGet(`${UBA}airquality/json?date_from=${berlinDate(-1)}&date_to=${berlinDate(0)}&time_from=1&time_to=24&station=${encodeURIComponent(s.code)}`, 'Umweltbundesamt');
+      }catch(e){ continue; }
+      const r = parseAir(j, s);
+      if(r){ S.air = {...r, station:s}; store('wh-air', {key, air:S.air}); return; }
+    }
+    S.airErr = 'Die nächsten Messstationen melden gerade keine aktuellen Werte.';
+  }catch(e){
+    const c = fetchStore('wh-air');
+    if(c && c.key === key && c.air){ S.air = c.air; S.airCached = true; }
+    else S.airErr = 'Messwerte nicht erreichbar' + (e && e.message ? ' (' + e.message + ')' : '') + '.';
+  }
+}
 
 async function load(){
   const {lat, lon} = S.loc;
   $('#status').textContent = 'Aktualisiere …';
   const pollenP = loadPollen();
+  S.airCached = false;
+  const airP = loadAir();
   if(lat == null || lon == null){
     S.data = sampleData(); S.sample = true; S.cached = false;
-    await pollenP; S.updated = new Date(); render(); return;
+    await Promise.all([pollenP, airP]); S.updated = new Date(); render(); return;
   }
   try{
-    const [f, a] = await Promise.all([getJSON(forecastURL(lat,lon)), getJSON(airURL(lat,lon)).catch(()=>null)]);
-    S.data = {f, a}; S.sample = false; S.cached = false;
-    store('wh-cache', {key:lat+','+lon, f, a});
+    const f = await getJSON(forecastURL(lat,lon));
+    S.data = {f}; S.sample = false; S.cached = false;
+    store('wh-cache', {key:lat+','+lon, f});
   }catch(e){
     const c = fetchStore('wh-cache');
-    if(c && c.key === lat+','+lon){ S.data = {f:c.f, a:c.a}; S.sample = false; S.cached = true; }
+    if(c && c.key === lat+','+lon && c.f){ S.data = {f:c.f}; S.sample = false; S.cached = true; }
     else { S.data = sampleData(); S.sample = true; S.cached = false; }
   }
-  await pollenP;
+  await Promise.all([pollenP, airP]);
   S.updated = new Date();
   render();
 }
@@ -364,11 +463,10 @@ function sampleData(){
       hourly:{time:t, temperature_2m:tmp, precipitation_probability:pp, precipitation:pr, weather_code:code, uv_index:uv},
       daily:{time:days, weather_code:days.map((_,k)=>k%3===2?61:1), temperature_2m_max:days.map((_,k)=>+(19+(k%2)).toFixed(1)), temperature_2m_min:days.map((_,k)=>+(8+(k%3)).toFixed(1)), sunrise:days.map(d=>d+'T07:52'), sunset:days.map(d=>d+'T16:38'), precipitation_sum:days.map((_,k)=>k%3===2?9:0), precipitation_probability_max:days.map((_,k)=>k%3===2?80:15), uv_index_max:days.map(()=>5.5)}
     },
-    a:{ hourly:{time:t, european_aqi:aqi, pm10:t.map(()=>14), pm2_5:t.map(()=>7), ozone:t.map(()=>62), nitrogen_dioxide:t.map(()=>18)} }
+    a:null
   };
 }
 
-const aqBand = v => v==null ? ['–','#dfe7ee'] : v<=20 ? ['Gut','#a5e8c1'] : v<=40 ? ['Ordentlich','#c9f0a0'] : v<=60 ? ['Mäßig','#ffd23f'] : v<=80 ? ['Schlecht','#ff9f5a'] : v<=100 ? ['Sehr schlecht','#ff5d6c'] : ['Extrem schlecht','#b03a5b'];
 
 /* "0-1", "1-2", "3" -> höchster Wert als Zahl */
 const dwdNum = s => { if(s==null) return null; const m = String(s).match(/\d+/g); return m ? Math.max(...m.map(Number)) : null; };
@@ -420,9 +518,8 @@ function designPanel(){
 }
 
 function render(){
-  const {f, a} = S.data;
+  const {f} = S.data;
   IDX = nowIndex(f.hourly.time, f.utc_offset_seconds);
-  AIDX = a ? nowIndex(a.hourly.time, f.utc_offset_seconds) : 0;
   const c = f.current;
   const [txt, kind] = info(c.weather_code);
   const mode = isRain(c.weather_code, c.precipitation) ? 'rain' : 'sun';
@@ -534,15 +631,23 @@ BUILDERS.pollen = () => {
 };
 
 BUILDERS.air = () => {
-  const a = S.data.a;
-  if(!a) return '<p class="muted">Luftdaten nicht verfügbar.</p>';
-  const v = k => a.hourly[k] ? a.hourly[k][AIDX] : null;
-  const aqi = v('european_aqi');
-  const [lab, col] = aqBand(aqi);
-  return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="big">${aqi==null?'–':Math.round(aqi)}</span><span class="pill" style="background:${col}">${lab}</span></div>
-    <p class="muted" style="margin:8px 0 10px">Europäischer Luftqualitätsindex, Modellwert</p>` +
-    [['PM10','pm10'],['PM2,5','pm2_5'],['Ozon','ozone'],['Stickstoffdioxid','nitrogen_dioxide']]
-      .map(([n,k]) => `<div class="row"><span class="muted">${n}</span><span>${v(k)==null?'–':Math.round(v(k))} µg/m³</span></div>`).join('');
+  const a = S.air;
+  const note = '<p class="muted" style="margin:10px 0 0">Gemessene Werte, keine Modellwerte. Quelle: Umweltbundesamt und Länder.</p>';
+  if(!a) return `<p class="muted" style="margin:0">${esc(S.airErr || 'Lade Messwerte …')}</p>${note}`;
+  const comps = [9,1,3,5,4].filter(c => a.vals[c]);
+  let worst = -1;
+  comps.forEach(c => { worst = Math.max(worst, eaqiLevel(c, a.vals[c].v)); });
+  const lab = worst >= 0 ? EAQI_LAB[worst] : ['–','#dfe7ee'];
+  const hhmm = t => String(t).slice(11,16);
+  const rows = comps.map(c => {
+    const x = a.vals[c], old = x.t !== a.latest;
+    return `<div class="row"><span class="muted">${UBA_COMP[c]}${old ? ' (' + hhmm(x.t) + ' Uhr)' : ''}</span><span>${x.v < 10 ? x.v.toFixed(1).replace('.', ',') : Math.round(x.v)} µg/m³</span></div>`;
+  }).join('');
+  const st = a.station;
+  const where = [st.name, st.city && st.city !== st.name ? st.city : ''].filter(Boolean).join(', ');
+  return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="pill" style="background:${lab[1]}">${lab[0]}</span></div>
+    <p class="muted" style="margin:8px 0 10px">Einstufung nach dem EU-Luftqualitätsindex, aus den gemessenen Werten berechnet</p>${rows}
+    <p class="muted" style="margin:10px 0 0">Messstation ${esc(where)}, ${Math.round(st.km)} km entfernt · Messung ${hhmm(a.latest)} Uhr${S.airCached ? ' · zwischengespeichert' : ''}</p>${note}`;
 };
 
 BUILDERS.altitude = () => {

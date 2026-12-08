@@ -5,7 +5,8 @@ Android-App (WebView) mit deutscher Wetter- und Himmels-Oberfläche plus Startbi
 ## Funktionen
 - Wetter jetzt: Temperatur, gefühlt, Luft (Feuchtigkeit, Taupunkt, Druck, Wind, Böen, Sicht, UV, Höhe über NN)
 - Regen und Niederschlag mit Stundenbalken, 24-Stunden- und 7-Tage-Vorschau
-- Pollen (Erle, Birke, Gräser, Beifuß, Olive, Ambrosia), nur für Europa verfügbar
+- Pollen: Pollenflug-Gefahrenindex des DWD (Vorhersage)
+- Luft: gemessene Werte der nächsten Messstation des Umweltbundesamts (PM2,5, PM10, Ozon, NO2, SO2)
 - Sonne (Auf- und Untergang, Tageslänge), Mond (Phase, Vollmond und Neumond in Tagen)
 - Planeten und Sonnen-Sternzeichen, Horoskop-Kachel, Kalender-Kachel
 - Kacheln ein- und ausschalten und per ⠿-Griff verschieben (wird gespeichert)

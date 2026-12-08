@@ -10,13 +10,16 @@ import java.net.URL
 
 /**
  * Brücke zwischen Webseite und Android:
- * - fetchAsync: lädt DWD-Daten (der DWD-Server erlaubt keinen Abruf direkt aus der Webseite)
+ * - fetchAsync: lädt Daten von DWD und Umweltbundesamt (beide Server erlauben keinen Abruf direkt aus der Webseite)
  * - locate: Standort per GPS, mit Ortsname und Höhe
  * - saveLocation: merkt den gewählten Ort, damit das Widget denselben Ort zeigt
  */
 class NativeNet(private val activity: Activity, private val web: WebView) {
 
-    private val allowedPrefixes = listOf("https://opendata.dwd.de/")
+    private val allowedPrefixes = listOf(
+        "https://opendata.dwd.de/",
+        "https://luftdaten.umweltbundesamt.de/"
+    )
     private var pendingLocate: String? = null
 
     @JavascriptInterface
