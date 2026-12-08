@@ -133,15 +133,19 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const pad = n => String(n).padStart(2,'0');
 
 const TILES = [
+  {id:'warn',      title:'Warnungen (DWD)'},
   {id:'hourly',    title:'Nächste 24 Stunden', wide:true},
   {id:'daily',     title:'7 Tage', wide:true},
   {id:'rain',      title:'Regen'},
-  {id:'radar',     title:'Regenradar (DWD)'},
+  {id:'nowcast',   title:'Regen nächste 2 Std.'},
+  {id:'radar',     title:'Regenradar (DWD)', wide:true},
+  {id:'wind',      title:'Wind'},
   {id:'details',   title:'Details'},
   {id:'sun',       title:'Sonne'},
   {id:'pollen',    title:'Pollenflug (DWD)'},
   {id:'air',       title:'Luft (Messwerte)'},
-  {id:'altitude',  title:'Höhe über NN'},
+  {id:'altitude',  title:'Standort & Höhe'},
+  {id:'moon',      title:'Mond'},
   {id:'horoscope', title:'Horoskop'},
   {id:'widget',    title:'Widget-Vorschau'}
 ];
@@ -228,7 +232,7 @@ function loadPrefs(){
   const d = DEFAULT_PREFS(), p = fetchStore('wh-prefs') || {};
   const ids = TILES.map(t=>t.id);
   const order = (Array.isArray(p.order)?p.order:[]).filter(i=>ids.includes(i));
-  ids.forEach(i=>{ if(!order.includes(i)) order.push(i); });
+  ids.forEach((i,k)=>{ if(order.includes(i)) return; const prev = ids.slice(0,k).reverse().find(x=>order.includes(x)); order.splice(prev ? order.indexOf(prev)+1 : 0, 0, i); });
   return {
     order,
     hidden:(Array.isArray(p.hidden)?p.hidden:[]).filter(i=>ids.includes(i)),
@@ -293,7 +297,7 @@ function nativeGet(url, who){
   return nativeCall(id => NativeNet.fetchAsync(url, id), 25000, 'Keine Antwort von ' + (who || 'DWD'));
 }
 const nativeLocate = () => nativeCall(id => NativeNet.locate(id), 30000, 'Kein Standort');
-const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
+const forecastURL = (lat,lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,dew_point_2m,visibility,uv_index&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=12&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=7`;
 
 /* Luft: echte Messwerte der Stationen des Umweltbundesamts (UBA) */
 /* Zwei Schnittstellen des Umweltbundesamts: v4 (Station per Code) und v2 (Station per Nummer). Es wird der Reihe nach probiert. */
@@ -412,9 +416,10 @@ async function load(){
   const pollenP = loadPollen();
   S.airCached = false;
   const airP = loadAir();
+  const warnP = loadWarn();
   if(lat == null || lon == null){
     S.data = sampleData(); S.sample = true; S.cached = false;
-    await Promise.all([pollenP, airP]); S.updated = new Date(); render(); return;
+    await Promise.all([pollenP, airP, warnP]); S.updated = new Date(); render(); return;
   }
   try{
     const f = await getJSON(forecastURL(lat,lon));
@@ -425,7 +430,7 @@ async function load(){
     if(c && c.key === lat+','+lon && c.f){ S.data = {f:c.f}; S.sample = false; S.cached = true; }
     else { S.data = sampleData(); S.sample = true; S.cached = false; }
   }
-  await Promise.all([pollenP, airP]);
+  await Promise.all([pollenP, airP, warnP]);
   S.updated = new Date();
   render();
 }
@@ -473,7 +478,7 @@ function sampleData(){
   return {
     f:{
       elevation:60, utc_offset_seconds:0,
-      current:{temperature_2m:tmp[i], apparent_temperature:tmp[i]-2, relative_humidity_2m:62, weather_code:code[i], precipitation:pr[i], cloud_cover:code[i]>=3?90:20, pressure_msl:1017, wind_speed_10m:14, wind_gusts_10m:27, is_day:1},
+      current:{temperature_2m:tmp[i], apparent_temperature:tmp[i]-2, relative_humidity_2m:62, weather_code:code[i], precipitation:pr[i], cloud_cover:code[i]>=3?90:20, pressure_msl:1017, wind_speed_10m:14, wind_gusts_10m:27, wind_direction_10m:230, dew_point_2m:7, visibility:24000, uv_index:2, is_day:1},
       hourly:{time:t, temperature_2m:tmp, precipitation_probability:pp, precipitation:pr, weather_code:code, uv_index:uv},
       daily:{time:days, weather_code:days.map((_,k)=>k%3===2?61:1), temperature_2m_max:days.map((_,k)=>+(19+(k%2)).toFixed(1)), temperature_2m_min:days.map((_,k)=>+(8+(k%3)).toFixed(1)), sunrise:days.map(d=>d+'T07:52'), sunset:days.map(d=>d+'T16:38'), precipitation_sum:days.map((_,k)=>k%3===2?9:0), precipitation_probability_max:days.map((_,k)=>k%3===2?80:15), uv_index_max:days.map(()=>5.5)}
     },
@@ -559,6 +564,7 @@ function render(){
     : S.sample ? 'Beispieldaten für Wetter, keine Verbindung' : S.cached ? 'Zwischengespeichert' : 'Stand ' + S.updated.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   $('#status').textContent = S.loc.src === 'none' ? label : label + ' · ' + (S.loc.src==='GPS' ? 'GPS: ' + S.loc.name : 'Ort: ' + S.loc.name);
   document.body.classList.toggle('editing', editing);
+  radarAfterRender();
 }
 
 const BUILDERS = {};
@@ -612,35 +618,291 @@ BUILDERS.rain = () => {
   return `<div class="big" style="font-size:22px;margin-bottom:14px">${summary}</div><div class="bars" role="img" aria-label="Regenwahrscheinlichkeit der nächsten 12 Stunden">${bars}</div><div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Jetzt</span><span>+12 Std.</span></div>`;
 };
 
-// Radar: DWD-Kartendienst (WMS). Ebenenname und Adresse sind NICHT gegen GetCapabilities geprüft.
-// Vor dem Einsatz am Gerät prüfen; scheitert das Laden, zeigt die Kachel „Radar nicht geladen“.
-const RADAR_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
-const RADAR_LAYER = 'dwd:WN_Radar';
+/* ---------- Hilfen: Richtung, Beaufort, Koordinaten, Sonne, Mond ---------- */
+const DIRS = ['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const DIR_LONG = {N:'Nord',NNO:'Nordnordost',NO:'Nordost',ONO:'Ostnordost',O:'Ost',OSO:'Ostsüdost',SO:'Südost',SSO:'Südsüdost',S:'Süd',SSW:'Südsüdwest',SW:'Südwest',WSW:'Westsüdwest',W:'West',WNW:'Westnordwest',NW:'Nordwest',NNW:'Nordnordwest'};
+const dirName = deg => DIRS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+const BFT = [[1,'Windstille'],[6,'leiser Zug'],[12,'leichte Brise'],[20,'schwache Brise'],[29,'mäßige Brise'],[39,'frische Brise'],[50,'starker Wind'],[62,'steifer Wind'],[75,'stürmischer Wind'],[89,'Sturm'],[103,'schwerer Sturm'],[118,'orkanartiger Sturm'],[1e9,'Orkan']];
+const beaufort = kmh => { const i = BFT.findIndex(b => kmh < b[0]); return {n:i, t:BFT[i][1]}; };
+const de = (v, d) => v.toFixed(d).replace('.', ',');
 
+function dms(v, pos, neg){
+  const t = Math.round(Math.abs(v) * 36000);          // Zehntelsekunden, vorher runden
+  const d = Math.floor(t / 36000), m = Math.floor(t % 36000 / 600), s = t % 600 / 10;
+  return `${d}° ${m}′ ${de(s,1)}″ ${v >= 0 ? pos : neg}`;
+}
+function utm(lat, lon){
+  const zone = Math.floor((lon + 180) / 6) + 1, rad = Math.PI / 180;
+  const a = 6378137, f = 1/298.257223563, e2 = f*(2-f), ep2 = e2/(1-e2), k0 = 0.9996;
+  const lam0 = ((zone - 1) * 6 - 180 + 3) * rad, phi = lat*rad, lam = lon*rad;
+  const N = a / Math.sqrt(1 - e2*Math.sin(phi)**2), T = Math.tan(phi)**2, C = ep2*Math.cos(phi)**2, A = Math.cos(phi)*(lam - lam0);
+  const M = a*((1 - e2/4 - 3*e2**2/64 - 5*e2**3/256)*phi - (3*e2/8 + 3*e2**2/32 + 45*e2**3/1024)*Math.sin(2*phi) + (15*e2**2/256 + 45*e2**3/1024)*Math.sin(4*phi) - (35*e2**3/3072)*Math.sin(6*phi));
+  const E = k0*N*(A + (1-T+C)*A**3/6 + (5-18*T+T*T+72*C-58*ep2)*A**5/120) + 500000;
+  let No = k0*(M + N*Math.tan(phi)*(A*A/2 + (5-T+9*C+4*C*C)*A**4/24 + (61-58*T+T*T+600*C-330*ep2)*A**6/720));
+  if(lat < 0) No += 10000000;
+  const band = 'CDEFGHJKLMNPQRSTUVWXX'[Math.floor((lat + 80) / 8)] || '';
+  return `${zone}${band} ${Math.round(E)} E ${Math.round(No)} N`;
+}
+function plusCode(lat, lon){
+  const A = '23456789CFGHJMPQRVWX', res = [20, 1, 0.05, 0.0025, 0.000125];
+  let la = Math.min(89.9999999, Math.max(-90, lat)) + 90, lo = ((lon + 180) % 360 + 360) % 360, code = '';
+  res.forEach((r, i) => { const x = Math.floor(la / r + 1e-9), y = Math.floor(lo / r + 1e-9); la -= x*r; lo -= y*r; code += A[x] + A[y]; if(i === 3) code += '+'; });
+  return code;
+}
+function locator(lat, lon){
+  const U = 'ABCDEFGHIJKLMNOPQR', l = 'abcdefghijklmnopqrstuvwx', x = lon + 180, y = lat + 90;
+  return U[Math.floor(x/20)] + U[Math.floor(y/10)] + Math.floor(x%20/2) + Math.floor(y%10) + l[Math.floor((x%2)*12)] + l[Math.floor((y%1)*24)];
+}
+function sunPos(date, lat, lon){
+  const rad = Math.PI/180, n = date/864e5 - 10957.5;
+  const L = (280.460 + 0.9856474*n) % 360, g = ((357.528 + 0.9856003*n) % 360)*rad;
+  const lam = (L + 1.915*Math.sin(g) + 0.020*Math.sin(2*g))*rad, eps = (23.439 - 0.0000004*n)*rad;
+  const ra = Math.atan2(Math.cos(eps)*Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps)*Math.sin(lam));
+  const ha = ((280.46061837 + 360.98564736629*n + lon) % 360)*rad - ra, la = lat*rad;
+  const el = Math.asin(Math.sin(la)*Math.sin(dec) + Math.cos(la)*Math.cos(dec)*Math.cos(ha));
+  const az = Math.atan2(-Math.sin(ha), Math.tan(dec)*Math.cos(la) - Math.sin(la)*Math.cos(ha));
+  return {el: el/rad, az: (az/rad + 360) % 360};
+}
+const SYN = 29.530588853, NEWMOON = Date.UTC(2000, 0, 6, 18, 14);
+function moon(date){
+  const age = (((date - NEWMOON)/864e5) % SYN + SYN) % SYN;
+  const illum = (1 - Math.cos(2*Math.PI*age/SYN)) / 2;
+  const names = [[1.0,'Neumond'],[6.4,'Zunehmende Sichel'],[8.4,'Erstes Viertel'],[13.8,'Zunehmender Mond'],[15.8,'Vollmond'],[21.1,'Abnehmender Mond'],[23.1,'Letztes Viertel'],[28.5,'Abnehmende Sichel'],[99,'Neumond']];
+  const name = names.find(x => age < x[0])[1];
+  const next = target => new Date(date.getTime() + (((target - age) % SYN + SYN) % SYN) * 864e5);
+  return {age, illum, name, full: next(SYN/2), nw: next(0)};
+}
+const fmtDate = d => d.toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'short'});
+
+/* ---------- Unwetterwarnungen des DWD (über Bright Sky, nach Standort) ---------- */
+async function loadWarn(){
+  const {lat, lon} = S.loc;
+  S.warnErr = null;
+  if(lat == null){ S.warn = null; S.warnErr = 'Für Warnungen wird ein Standort gebraucht.'; return; }
+  try{
+    S.warn = await nativeGet(`https://api.brightsky.dev/alerts?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, 'Bright Sky');
+  }catch(e){ S.warn = null; S.warnErr = 'Warnungen nicht erreichbar.'; }
+}
+const WARN_COL = {minor:['#ffeb3b','Wetterwarnung'], moderate:['#fb8c00','Markante Warnung'], severe:['#e53935','Unwetter'], extreme:['#8e1a6e','Extremes Unwetter']};
+BUILDERS.warn = () => {
+  if(!S.warn) return `<p class="muted" style="margin:0">${esc(S.warnErr || 'Lade Warnungen …')}</p>`;
+  const where = S.warn.location ? S.warn.location.name : S.loc.name;
+  const list = (S.warn.alerts || []).filter(a => a.status !== 'test');
+  if(!list.length) return `<span class="pill" style="background:#7fd8a8">Keine Warnungen</span><p class="muted" style="margin:10px 0 0">für ${esc(where)} · Quelle: Deutscher Wetterdienst</p>`;
+  const t = s => s ? new Date(s).toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'}) : '';
+  return list.map(a => {
+    const c = WARN_COL[a.severity] || ['#dfe7ee','Hinweis'];
+    return `<details class="para"><summary style="cursor:pointer;list-style:none"><span class="pill" style="background:${c[0]}">${esc(a.event_de || c[1])}</span>
+      <div style="margin-top:6px;font-weight:600">${esc(a.headline_de || '')}</div>
+      <div class="muted">${t(a.onset)}${a.expires ? ' bis ' + t(a.expires) : ''}</div></summary>
+      <p style="margin:8px 0 0">${esc(a.description_de || '')}</p>${a.instruction_de ? `<p class="muted" style="margin:8px 0 0">${esc(a.instruction_de)}</p>` : ''}</details>`;
+  }).join('') + `<p class="muted" style="margin:10px 0 0">für ${esc(where)} · Antippen für Details · Quelle: Deutscher Wetterdienst</p>`;
+};
+
+/* ---------- Regen in den nächsten 2 Stunden (15-Minuten-Schritte) ---------- */
+BUILDERS.nowcast = () => {
+  const m = S.data.f.minutely_15;
+  if(!m || !m.time) return '<p class="muted" style="margin:0">Keine 15-Minuten-Daten verfügbar.</p>';
+  const off = S.data.f.utc_offset_seconds || 0, now = Date.now();
+  const ms = s => Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10), +s.slice(11,13), +s.slice(14,16)) - off*1000;
+  let i = m.time.findIndex(s => ms(s) + 15*60000 > now); if(i < 0) i = 0;
+  const pts = m.time.slice(i, i+8).map((s, k) => ({t:s.slice(11,16), v:m.precipitation[i+k] || 0}));
+  const wet = pts.filter(p => p.v >= 0.1), sum = pts.reduce((a,p) => a + p.v, 0);
+  const summary = !wet.length ? 'Kein Regen in den nächsten 2 Stunden'
+    : wet[0] === pts[0] ? `Es regnet, ca. ${de(sum,1)} mm in 2 Stunden` : `Regen ab ca. ${wet[0].t} Uhr`;
+  const max = Math.max(1, ...pts.map(p => p.v));
+  const bars = pts.map(p => `<div class="bar" title="${p.t}: ${de(p.v,1)} mm" style="height:${Math.max(4, p.v/max*100)}%;background:${p.v>=0.1?prefs.wx.drop:'var(--accent)'}"></div>`).join('');
+  return `<div class="big" style="font-size:22px;margin-bottom:14px">${summary}</div><div class="bars" role="img" aria-label="Niederschlag in 15-Minuten-Schritten">${bars}</div>
+    <div class="muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>${pts[0] ? pts[0].t : ''}</span><span>+2 Std.</span></div>
+    <p class="muted" style="margin:10px 0 0">Kurzfristvorhersage in 15-Minuten-Schritten (Open-Meteo, Modell), keine Messung.</p>`;
+};
+
+/* ---------- Wind mit Kompass ---------- */
+BUILDERS.wind = () => {
+  const c = S.data.f.current, deg = c.wind_direction_10m;
+  const b = beaufort(c.wind_speed_10m);
+  const arrow = deg == null ? '' : `<svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="3"/>
+      <text x="50" y="16" text-anchor="middle" font-size="11" fill="currentColor">N</text>
+      <g transform="rotate(${deg + 180} 50 50)"><path d="M50 18 L60 50 L50 44 L40 50 Z" fill="${prefs.wx.sun}"/><path d="M50 82 L50 50" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></g></svg>`;
+  return `<div style="display:flex;align-items:center;gap:16px">${arrow}<div>
+      <div class="big" style="font-size:30px">${Math.round(c.wind_speed_10m)} km/h</div>
+      <div class="muted">Böen ${Math.round(c.wind_gusts_10m)} km/h</div>
+      <div class="muted">${deg == null ? '' : 'aus ' + DIR_LONG[dirName(deg)] + ' (' + Math.round(deg) + '°)'}</div></div></div>
+    <div class="row" style="margin-top:10px"><span class="muted">Beaufort</span><span>${b.n} · ${b.t}</span></div>`;
+};
+
+/* ---------- Mond ---------- */
+BUILDERS.moon = () => {
+  const m = moon(new Date());
+  const lit = m.illum, waxing = m.age < SYN/2;
+  // Schatten als Ellipse über der hellen Scheibe
+  const rx = Math.abs(1 - 2*lit) * 40, dark = '#14303a';
+  const half = waxing ? `M50 10 A40 40 0 0 0 50 90 Z` : `M50 10 A40 40 0 0 1 50 90 Z`;
+  const ell = `<ellipse cx="50" cy="50" rx="${rx}" ry="40" fill="${lit < .5 ? dark : '#f4f1de'}"/>`;
+  const svg = `<svg width="80" height="80" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="#f4f1de"/><path d="${half}" fill="${dark}"/>${ell}</svg>`;
+  return `<div style="display:flex;align-items:center;gap:16px">${svg}<div><div class="big" style="font-size:22px">${m.name}</div><div class="muted">${Math.round(lit*100)} % beleuchtet · Tag ${de(m.age,1)}</div></div></div>
+    <div class="row" style="margin-top:10px"><span class="muted">Nächster Vollmond</span><span>${fmtDate(m.full)}</span></div>
+    <div class="row"><span class="muted">Nächster Neumond</span><span>${fmtDate(m.nw)}</span></div>`;
+};
+
+/* ---------- Regenradar: DWD-Niederschlagsradar über OpenStreetMap-Karte ---------- */
+const RADAR_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
+const RADAR_LAYER = 'dwd:Niederschlagsradar';
+const RADAR_LEGEND = 'https://maps.dwd.de/geoserver/wms?REQUEST=GetLegendGraphic&version=1.3&format=image/png&width=20&height=20&layer=' + RADAR_LAYER;
+const RAD = {zoom: 9, frame: 12, timer: null, tiles: {}};
+const MERC = 20037508.342789244;
+function radarGrid(){
+  const z = RAD.zoom, n = 2**z, lat = S.loc.lat, lon = S.loc.lon;
+  const x = (lon + 180) / 360 * n;
+  const y = (1 - Math.log(Math.tan(lat*Math.PI/180) + 1/Math.cos(lat*Math.PI/180)) / Math.PI) / 2 * n;
+  // Ausschnitt 3 x 3 Kacheln breit, Standort genau in der Mitte
+  const x0 = x - 1.5, y0 = y - 1.5;
+  const mx = t => t / n * 2*MERC - MERC, my = t => MERC - t / n * 2*MERC;
+  return {z, n, x0, y0, bbox: [mx(x0), my(y0 + 3), mx(x0 + 3), my(y0)].join(',')};
+}
+function radarTimes(){
+  const step = 300000, base = Math.floor((Date.now() - 10*60000) / step) * step;
+  const out = []; for(let k = 12; k >= 1; k--) out.push(new Date(base - k*step));
+  out.push(null);  // neuestes Bild ohne Zeitangabe
+  return out;
+}
+function radarURL(g, t){
+  return `${RADAR_WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(RADAR_LAYER)}&styles=&crs=EPSG:3857&bbox=${g.bbox}&width=768&height=768&format=image/png&transparent=true`
+    + (t ? '&time=' + t.toISOString().slice(0,19) + '.000Z' : '&_=' + Math.floor(Date.now()/300000));
+}
 BUILDERS.radar = () => {
   if(S.loc.lat == null) return '<p class="muted" style="margin:0">Für das Radar wird ein Standort gebraucht.</p>';
-  const lat = S.loc.lat, lon = S.loc.lon;
-  // Ausschnitt ca. 200 x 130 km, mit gleichem Maßstab in beiden Richtungen
-  const dLat = 130/111, dLon = 200/(111*Math.cos(lat*Math.PI/180));
-  const bbox = [lat-dLat/2, lon-dLon/2, lat+dLat/2, lon+dLon/2].join(',');
-  const slot = Math.floor(Date.now()/300000);   // alle 5 Minuten neues Bild
-  const src = `${RADAR_WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(RADAR_LAYER)}&styles=&crs=EPSG:4326&bbox=${bbox}&width=600&height=390&format=image/png&transparent=true&_=${slot}`;
-  return `<div style="position:relative;border-radius:16px;overflow:hidden;background:#0b2a36;aspect-ratio:600/390">
-      <img src="${esc(src)}" alt="Regenradar um ${esc(S.loc.name)}" style="width:100%;height:100%;display:block" onerror="this.alt='Radar nicht geladen'">
-      <span style="position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.35)"></span>
+  const g = radarGrid(), times = radarTimes();
+  const tiles = [];
+  for(let ty = Math.floor(g.y0); ty <= Math.floor(g.y0 + 3); ty++) for(let tx = Math.floor(g.x0); tx <= Math.floor(g.x0 + 3); tx++){
+    if(ty < 0 || ty >= g.n) continue;
+    const key = `${g.z}/${((tx % g.n) + g.n) % g.n}/${ty}`;
+    const direct = hasNative('fetchImageAsync') ? '' : `https://tile.openstreetmap.org/${key}.png`;
+    tiles.push(`<img data-tile="${key}" alt="" src="${RAD.tiles[key] || direct}" style="position:absolute;left:${(tx - g.x0)/3*100}%;top:${(ty - g.y0)/3*100}%;width:33.4%;height:33.4%">`);
+  }
+  const t = times[RAD.frame];
+  return `<div style="position:relative;border-radius:16px;overflow:hidden;background:#cfd8dc;aspect-ratio:1">
+      ${tiles.join('')}
+      <img id="rimg" alt="Regenradar um ${esc(S.loc.name)}" src="${esc(radarURL(g, t))}" style="position:absolute;inset:0;width:100%;height:100%;opacity:.85" onerror="this.style.visibility='hidden';document.getElementById('rmsg').hidden=false" onload="this.style.visibility='visible';document.getElementById('rmsg').hidden=true">
+      <span style="position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#e53935;box-shadow:0 0 0 3px #fff"></span>
+      <span id="rmsg" hidden style="position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;padding:4px 8px;border-radius:8px;font-size:12px">Radarbild für diese Zeit nicht geladen</span>
+      <span style="position:absolute;right:6px;bottom:4px;font-size:10px;color:#333;background:rgba(255,255,255,.7);padding:1px 4px;border-radius:4px">© OpenStreetMap · Radar DWD</span>
     </div>
-    <p class="muted" style="margin:10px 0 0">DWD-Radarkomposit, ca. 200 × 130 km um deinen Standort. Das Bild wird alle 5 Minuten neu geladen.</p>`;
+    <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button type="button" data-act="rplay" aria-label="Animation">${RAD.timer ? 'Pause' : 'Abspielen'}</button>
+      <input id="rslider" type="range" min="0" max="12" value="${RAD.frame}" style="flex:1;min-width:120px" aria-label="Zeitpunkt">
+      <span id="rtime" class="muted" style="min-width:64px;text-align:right">${t ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : 'Neuestes'}</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-act="rzoom" data-d="-1" aria-label="Weiter weg">−</button><button type="button" data-act="rzoom" data-d="1" aria-label="Näher heran">+</button>
+      <details style="flex:1"><summary class="muted" style="cursor:pointer;padding-top:8px">Legende</summary><img src="${RADAR_LEGEND}" alt="Legende Niederschlag" style="max-width:100%;background:#fff;border-radius:8px;margin-top:6px"></details></div>
+    <p class="muted" style="margin:8px 0 0">Gemessenes DWD-Niederschlagsradar, letzte Stunde in 5-Minuten-Schritten. Ohne Regen bleibt die Karte leer.</p>`;
 };
+function radarAfterRender(){
+  if(!hasNative('fetchImageAsync')) return;
+  document.querySelectorAll('img[data-tile]').forEach(img => {
+    const key = img.dataset.tile;
+    if(RAD.tiles[key]) return;
+    nativeCallRaw(id => NativeNet.fetchImageAsync(`https://tile.openstreetmap.org/${key}.png`, id), 20000)
+      .then(url => { if(!url) return; RAD.tiles[key] = url; document.querySelectorAll(`img[data-tile="${key}"]`).forEach(x => x.src = url); })
+      .catch(() => {});
+  });
+}
+function nativeCallRaw(start, timeoutMs){
+  return new Promise((resolve, reject) => {
+    const id = 'n' + (++nativeSeq);
+    const timer = setTimeout(() => { delete nativeCalls[id]; reject(new Error('Zeitüberschreitung')); }, timeoutMs);
+    nativeCalls[id] = body => { clearTimeout(timer); resolve(body); };
+    try{ start(id); }catch(e){ clearTimeout(timer); delete nativeCalls[id]; reject(e); }
+  });
+}
+function radarShow(i){
+  RAD.frame = i;
+  const img = $('#rimg'); if(!img || S.loc.lat == null) return;
+  const t = radarTimes()[i];
+  img.src = radarURL(radarGrid(), t);
+  const s = $('#rslider'); if(s) s.value = i;
+  const l = $('#rtime'); if(l) l.textContent = t ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : 'Neuestes';
+}
+function radarPlay(){
+  if(RAD.timer){ clearInterval(RAD.timer); RAD.timer = null; }
+  else {
+    // Bilder vorladen, damit die Animation flüssig läuft
+    const g = radarGrid(); radarTimes().forEach(t => { const im = new Image(); im.src = radarURL(g, t); });
+    RAD.timer = setInterval(() => { if(!$('#rimg')){ clearInterval(RAD.timer); RAD.timer = null; return; } radarShow((RAD.frame + 1) % 13); }, 700);
+  }
+  const b = document.querySelector('[data-act="rplay"]'); if(b) b.textContent = RAD.timer ? 'Pause' : 'Abspielen';
+}
+
+/* ---------- Standort-Fenster (Antippen der Standort-Kachel) ---------- */
+function openGPS(){
+  const L = S.loc, f = S.data && S.data.f;
+  if(L.lat == null){ toast('Noch kein Standort. Bitte „Mein Standort“ tippen.'); return; }
+  const row = (k, v) => v == null || v === '' ? '' : `<div class="row"><span class="muted">${k}</span><span style="text-align:right">${v}</span></div>`;
+  const now = new Date(), sp = sunPos(now, L.lat, L.lon), mo = moon(now);
+  const coord = `${L.lat.toFixed(6)}, ${L.lon.toFixed(6)}`;
+  const nn = f && f.elevation != null ? Math.round(f.elevation) + ' m' : null;
+  const age = L.time ? Math.round((Date.now() - L.time) / 60000) : null;
+  const heights = [
+    row('Gelände über NN (Höhenmodell)', nn),
+    row('GPS über Meeresspiegel (Android, Geoid)', L.msl != null ? Math.round(L.msl) + ' m' : null),
+    row('GPS über Ellipsoid (WGS84, Rohwert)', L.alt != null ? Math.round(L.alt) + ' m' + (L.vacc != null ? ' (± ' + Math.round(L.vacc) + ' m)' : '') : null),
+    row('Abstand Ellipsoid zu Geoid', L.alt != null && L.msl != null ? de(L.alt - L.msl, 1) + ' m' : null)
+  ].join('');
+  $('#psheet').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><h2>Standort</h2><p class="muted" style="margin:0">${esc(L.name)} · ${L.src === 'GPS' ? 'GPS' : 'gesuchter Ort'}</p></div>
+      <button type="button" data-act="close">Schließen</button>
+    </div>
+    <h3>Koordinaten</h3>
+    ${row('Dezimal', coord)}
+    ${row('Grad, Minuten, Sekunden', dms(L.lat,'N','S') + '<br>' + dms(L.lon,'O','W'))}
+    ${row('UTM (WGS84)', utm(L.lat, L.lon))}
+    ${row('Plus Code', plusCode(L.lat, L.lon))}
+    ${row('Locator (Funk)', locator(L.lat, L.lon))}
+    ${L.src === 'GPS' ? row('Genauigkeit', L.acc != null ? '± ' + Math.round(L.acc) + ' m' : 'unbekannt') + row('Bestimmt', age != null ? (age < 1 ? 'gerade eben' : 'vor ' + age + ' min') + (L.provider ? ' (' + esc(L.provider) + ')' : '') : null) : ''}
+    <h3>Höhe</h3>${heights}
+    <p class="muted" style="margin:6px 0 0">Das GPS misst die Höhe über einem gedachten Ellipsoid (WGS84). Normalnull liegt in Deutschland etwa 40 bis 50 m darunter. Für „über NN“ zählen Geländemodell oder die Android-Umrechnung.</p>
+    ${L.speed != null && L.speed > 0.5 ? '<h3>Bewegung</h3>' + row('Geschwindigkeit', L.speed != null ? de(L.speed*3.6,1) + ' km/h' : null) + row('Richtung', L.bearing != null && L.speed > 0.5 ? DIR_LONG[dirName(L.bearing)] + ' (' + Math.round(L.bearing) + '°)' : null) : ''}
+    <h3>Himmel jetzt</h3>
+    ${row('Sonne', sp.el > -0.833 ? 'Höhe ' + de(sp.el,1) + '°, Richtung ' + DIR_LONG[dirName(sp.az)] + ' (' + Math.round(sp.az) + '°)' : 'unter dem Horizont (' + de(sp.el,1) + '°)')}
+    ${row('Mond', mo.name + ', ' + Math.round(mo.illum*100) + ' %')}
+    ${f && f.timezone ? row('Zeitzone', esc(f.timezone) + ' (UTC' + (f.utc_offset_seconds >= 0 ? '+' : '−') + Math.abs(f.utc_offset_seconds/3600) + ')') : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
+      <button type="button" data-act="gcopy">Koordinaten kopieren</button>
+      <button type="button" data-act="gmap">In Karten öffnen</button>
+      <button type="button" data-act="gshare">Teilen</button>
+      <button type="button" data-act="grefresh">Neu bestimmen</button>
+    </div>`;
+  $('#pmodal').classList.add('open');
+  $('#psheet').querySelector('button').focus();
+}
+function gpsAction(act){
+  const L = S.loc, c = `${L.lat.toFixed(6)}, ${L.lon.toFixed(6)}`;
+  if(act === 'gcopy'){
+    if(hasNative('copy')) NativeNet.copy(c); else if(navigator.clipboard) navigator.clipboard.writeText(c).catch(() => {});
+    toast('Koordinaten kopiert');
+  } else if(act === 'gmap'){
+    const geo = `geo:${L.lat},${L.lon}?q=${L.lat},${L.lon}`;
+    if(hasNative('openExternal')) NativeNet.openExternal(geo); else window.open(`https://www.openstreetmap.org/?mlat=${L.lat}&mlon=${L.lon}#map=15/${L.lat}/${L.lon}`, '_blank');
+  } else if(act === 'gshare'){
+    const text = `${L.name}: ${c} https://www.openstreetmap.org/?mlat=${L.lat.toFixed(6)}&mlon=${L.lon.toFixed(6)}`;
+    if(hasNative('share')) NativeNet.share(text); else if(navigator.share) navigator.share({text}).catch(() => {});
+  } else if(act === 'grefresh'){ closeModal(); useGPS(false); }
+}
+
 
 BUILDERS.details = () => {
   const c = S.data.f.current, d = S.data.f.daily;
   const rows = [
     ['Wind', `${Math.round(c.wind_speed_10m)} km/h, Böen ${Math.round(c.wind_gusts_10m)} km/h`],
     ['Luftfeuchte', `${c.relative_humidity_2m} %`],
+    ['Taupunkt', c.dew_point_2m != null ? `${Math.round(c.dew_point_2m)} °C` : '–'],
+    ['Sichtweite', c.visibility != null ? (c.visibility >= 10000 ? `${Math.round(c.visibility/1000)} km` : `${de(c.visibility/1000,1)} km`) : '–'],
     ['Luftdruck', `${Math.round(c.pressure_msl)} hPa`],
     ['Bewölkung', `${c.cloud_cover} %`],
     ['Niederschlag jetzt', `${c.precipitation} mm`],
-    ['UV-Index (max. heute)', `${Math.round(d.uv_index_max[0])}`]
+    ['UV-Index jetzt / max. heute', `${c.uv_index != null ? Math.round(c.uv_index) : '–'} / ${Math.round(d.uv_index_max[0])}`]
   ];
   return rows.map(([k,v]) => `<div class="row"><span class="muted">${k}</span><span>${v}</span></div>`).join('');
 };
@@ -685,13 +947,13 @@ BUILDERS.air = () => {
 };
 
 BUILDERS.altitude = () => {
-  // Immer das Geländemodell (Höhe über Normalnull), nicht die GPS-Höhe: die ist auf das WGS84-Ellipsoid bezogen
-  // und liegt in Deutschland rund 40 bis 50 m über NN.
+  // Höhe über NN aus dem Geländemodell; die GPS-Höhe (Ellipsoid) steht im Fenster
   const val = S.data.f.elevation;
-  return `<div class="big">${val==null?'–':Math.round(val)} m</div>
-    <p class="muted" style="margin:4px 0 10px">Höhe über Normalnull (NN) aus dem Geländemodell von Open-Meteo</p>
+  return `<button class="tap" type="button" data-act="gpsinfo" aria-haspopup="dialog"><div class="big">${val==null?'–':Math.round(val)} m</div>
+    <p class="muted" style="margin:4px 0 10px">Höhe über Normalnull (NN) aus dem Geländemodell</p>
     <div class="row"><span class="muted">Breite</span><span>${S.loc.lat==null?'–':S.loc.lat.toFixed(4)+'°'}</span></div>
-    <div class="row"><span class="muted">Länge</span><span>${S.loc.lon==null?'–':S.loc.lon.toFixed(4)+'°'}</span></div>`;
+    <div class="row"><span class="muted">Länge</span><span>${S.loc.lon==null?'–':S.loc.lon.toFixed(4)+'°'}</span></div>
+    <p class="muted" style="margin:10px 0 0">Koordinaten, GPS-Höhen, Sonne und mehr →</p></button>`;
 };
 
 BUILDERS.horoscope = () => {
@@ -784,13 +1046,13 @@ function useGPS(quiet){
   if(!quiet) toast('Standort wird gesucht …');
   if(hasNative('locate')){
     nativeLocate()
-      .then(p => setLoc({name:p.name || 'Mein Standort', lat:p.lat, lon:p.lon, alt:(typeof p.alt === 'number' ? p.alt : null), src:'GPS'}))
+      .then(p => setLoc({...p, name:p.name || 'Mein Standort', alt:(typeof p.alt === 'number' ? p.alt : null), src:'GPS'}))
       .catch(() => fail('Kein Standort. Bitte Standort erlauben und GPS einschalten oder Ort suchen.'));
     return;
   }
   if(!navigator.geolocation){ fail('Standort ist auf diesem Gerät nicht verfügbar. Bitte Ort suchen.'); return; }
   navigator.geolocation.getCurrentPosition(
-    p => setLoc({name:'Mein Standort', lat:p.coords.latitude, lon:p.coords.longitude, alt:p.coords.altitude, src:'GPS'}),
+    p => setLoc({name:'Mein Standort', lat:p.coords.latitude, lon:p.coords.longitude, alt:p.coords.altitude, acc:p.coords.accuracy, vacc:p.coords.altitudeAccuracy, speed:p.coords.speed, bearing:p.coords.heading, time:p.timestamp, src:'GPS'}),
     () => fail('Standort nicht erlaubt. Bitte Ort suchen.'),
     {enableHighAccuracy:true, timeout:15000, maximumAge:600000});
 }
@@ -824,6 +1086,10 @@ document.addEventListener('click', e => {
   }
   const act = b.dataset.act, id = b.dataset.id;
   if(act === 'pollen') openPollen();
+  else if(act === 'gpsinfo') openGPS();
+  else if(act && act.startsWith('g') && ['gcopy','gmap','gshare','grefresh'].includes(act)) gpsAction(act);
+  else if(act === 'rplay') radarPlay();
+  else if(act === 'rzoom'){ RAD.zoom = Math.min(11, Math.max(6, RAD.zoom + +b.dataset.d)); render(); }
   else if(act === 'close') closeModal();
   else if(act === 'up') move(id, -1);
   else if(act === 'down') move(id, 1);
@@ -851,6 +1117,9 @@ document.addEventListener('click', e => {
   }
 });
 
+document.addEventListener('input', e => {
+  if(e.target.id === 'rslider'){ if(RAD.timer) radarPlay(); radarShow(+e.target.value); }
+});
 document.addEventListener('change', e => {
   const t = e.target;
   if(t.id === 'sign'){ prefs.sign = +t.value; savePrefs(); render(); }
