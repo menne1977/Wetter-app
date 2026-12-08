@@ -44,9 +44,10 @@ open class ClockWidget : AppWidgetProvider() {
         val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110).toFloat()
         val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110).toFloat()
 
-        val views = RemoteViews(context.packageName, R.layout.widget_clock)
-        val cs = ClockSettings(context, id)
         val ws = WidgetSettings(context, id)
+        val layout = if (ws.isLightBg()) R.layout.widget_clock_dark else R.layout.widget_clock
+        val views = RemoteViews(context.packageName, layout)
+        val cs = ClockSettings(context, id)
         val ink = if (ws.isLightBg()) 0xFF0B3A4A.toInt() else 0xFFFFFFFF.toInt()
 
         views.setInt(R.id.c_root, "setBackgroundColor", ws.bgColor())
