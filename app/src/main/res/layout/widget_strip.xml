@@ -1,5 +1,5 @@
-<!-- 4x1 -->
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 4x1 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical" android:padding="8dp">
