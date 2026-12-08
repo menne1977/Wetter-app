@@ -73,6 +73,17 @@ class WidgetConfigActivity : Activity() {
         root.addView(days)
         root.addView(rain)
 
+        val bgLoc = Button(this).apply {
+            text = "Standort im Hintergrund erlauben"
+            setOnClickListener { askBackgroundLocation() }
+        }
+        root.addView(TextView(this).apply {
+            text = "Damit das Widget dir folgt, auch wenn die App zu ist, muss der Standort immer erlaubt sein."
+            textSize = 13f
+            setPadding(0, pad, 0, 0)
+        })
+        root.addView(bgLoc)
+
         val save = Button(this).apply {
             text = "Speichern"
             setOnClickListener { saveAndFinish(group, hourly, days, rain) }
@@ -82,6 +93,21 @@ class WidgetConfigActivity : Activity() {
         ).apply { topMargin = pad })
 
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    /** Android 11 und neuer: nur über die App-Einstellungen möglich. Android 10: direkte Abfrage. */
+    private fun askBackgroundLocation() {
+        if (!LocationHelper.hasPermission(this)) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7)
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.widget.Toast.makeText(this, "Standort auf „Immer zulassen“ stellen", android.widget.Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:$packageName")))
+        } else {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 8)
+        }
     }
 
     private fun saveAndFinish(group: RadioGroup, hourly: CheckBox, days: CheckBox, rain: CheckBox) {
@@ -94,10 +120,7 @@ class WidgetConfigActivity : Activity() {
             .apply()
 
         // Widget sofort mit den neuen Einstellungen neu zeichnen
-        sendBroadcast(Intent(this, WeatherWidget::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId))
-        })
+        WeatherWidget.updateAll(this)
 
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         finish()

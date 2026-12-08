@@ -10,7 +10,7 @@ Android-App (WebView) mit deutscher Wetter- und Himmels-Oberfläche plus Startbi
 - Planeten und Sonnen-Sternzeichen, Horoskop-Kachel, Kalender-Kachel
 - Kacheln ein- und ausschalten und per ⠿-Griff verschieben (wird gespeichert)
 - Hintergrund-Animation ein- und ausschaltbar (Regen, Schnee, Sonne, Wolken, Nebel, Gewitter)
-- Widget für den Startbildschirm in 1x1, 2x1, 2x2, 4x2 und 4x4, Ort per GPS wie in der App, Antippen öffnet die App
+- Widget für den Startbildschirm in allen Größen von 1x1 bis 4x4 (eigene Einträge für 1x4, 2x4, 3x4, 4x4, 4x3, 4x2, 4x1, frei skalierbar), Ort per GPS wie in der App, Antippen öffnet die App
 
 ## Daten
 Wetter und Pollen: [Open-Meteo](https://open-meteo.com), kostenlos ohne API-Schlüssel.
