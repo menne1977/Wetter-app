@@ -130,5 +130,134 @@
                 android:resource="@xml/widget_info_4x1" />
         </receiver>
 
+        <activity
+            android:name=".ClockConfigActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".Clock1x1"
+            android:label="Uhr 1 x 1"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_1x1" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock1x2"
+            android:label="Uhr 1 x 2"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_1x2" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock1x3"
+            android:label="Uhr 1 x 3"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_1x3" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock1x4"
+            android:label="Uhr 1 x 4"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_1x4" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock2x2"
+            android:label="Uhr 2 x 2"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_2x2" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock2x3"
+            android:label="Uhr 2 x 3"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_2x3" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock2x4"
+            android:label="Uhr 2 x 4"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_2x4" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock3x3"
+            android:label="Uhr 3 x 3"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_3x3" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock3x4"
+            android:label="Uhr 3 x 4"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_3x4" />
+        </receiver>
+
+        <receiver
+            android:name=".Clock4x4"
+            android:label="Uhr 4 x 4"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_info_4x4" />
+        </receiver>
+
     </application>
 </manifest>
