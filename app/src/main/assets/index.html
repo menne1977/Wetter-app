@@ -727,18 +727,74 @@ BUILDERS.nowcast = () => {
 };
 
 /* ---------- Wind mit Kompass ---------- */
+/* ---------- Wind mit Kompass: Drehscheibe dreht sich gegen die Blickrichtung des Handys ---------- */
+const CMP = {on:false, target:null, shown:null, raf:0, acc:null, lastTxt:null};
+function cmpApply(){
+  const g = document.getElementById('cdial');
+  const h = CMP.shown == null ? 0 : CMP.shown;
+  if(g) g.setAttribute('transform', `rotate(${-h} 50 50)`);
+  const t = document.getElementById('chead');
+  if(t && CMP.shown != null){
+    const r = Math.round(CMP.shown) % 360;
+    if(r !== CMP.lastTxt){ CMP.lastTxt = r; t.textContent = `Blick nach ${DIR_LONG[dirName(r)]} · ${r}°`; }
+  }
+}
+function cmpFrame(){
+  CMP.raf = 0;
+  if(!CMP.on || CMP.target == null) return;
+  if(CMP.shown == null) CMP.shown = CMP.target;
+  const d = ((CMP.target - CMP.shown + 540) % 360) - 180;         // kürzester Weg
+  CMP.shown = (CMP.shown + d * 0.2 + 360) % 360;
+  cmpApply();
+  if(Math.abs(d) > 0.1) CMP.raf = requestAnimationFrame(cmpFrame);
+}
+window.__heading = (deg, acc) => {
+  CMP.target = deg; CMP.acc = acc;
+  const w = document.getElementById('cwarn'); if(w) w.hidden = acc == null || acc >= 2;
+  if(!CMP.raf) CMP.raf = requestAnimationFrame(cmpFrame);
+};
+const cmpBrowser = e => {
+  const h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null);
+  if(h != null) window.__heading(h, 3);
+};
+function compassToggle(){
+  if(CMP.on){
+    CMP.on = false; CMP.target = CMP.shown = null; CMP.lastTxt = null;
+    if(hasNative('stopCompass')) NativeNet.stopCompass();
+    window.removeEventListener('deviceorientationabsolute', cmpBrowser); window.removeEventListener('deviceorientation', cmpBrowser);
+  } else {
+    CMP.on = true;
+    if(hasNative('startCompass')){
+      if(!NativeNet.startCompass()){ CMP.on = false; toast('Dieses Gerät hat keinen Kompass-Sensor'); }
+    } else {
+      window.addEventListener('deviceorientationabsolute', cmpBrowser);
+      window.addEventListener('deviceorientation', cmpBrowser);
+    }
+  }
+  render();
+}
 BUILDERS.wind = () => {
   const c = S.data.f.current, deg = c.wind_direction_10m;
   const b = beaufort(c.wind_speed_10m);
-  const arrow = deg == null ? '' : `<svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="3"/>
-      <text x="50" y="16" text-anchor="middle" font-size="11" fill="currentColor">N</text>
-      <g transform="rotate(${deg + 180} 50 50)"><path d="M50 18 L60 50 L50 44 L40 50 Z" fill="${prefs.wx.sun}"/><path d="M50 82 L50 50" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></g></svg>`;
-  return `<div style="display:flex;align-items:center;gap:16px">${arrow}<div>
+  const ticks = [...Array(36)].map((_, i) => { const big = i % 9 === 0, a = i * 10 * Math.PI / 180;
+    const r1 = big ? 36 : 40, r2 = 44;
+    return `<line x1="${50 + r1*Math.sin(a)}" y1="${50 - r1*Math.cos(a)}" x2="${50 + r2*Math.sin(a)}" y2="${50 - r2*Math.cos(a)}" stroke="currentColor" stroke-opacity="${big ? .8 : .35}" stroke-width="${big ? 2 : 1}"/>`; }).join('');
+  const letters = [['N',0],['O',90],['S',180],['W',270]].map(([t, a]) => {
+    const r = 28, x = 50 + r*Math.sin(a*Math.PI/180), y = 50 - r*Math.cos(a*Math.PI/180);
+    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${t === 'N' ? 13 : 10}" font-weight="${t === 'N' ? 800 : 500}" fill="${t === 'N' ? '#e53935' : 'currentColor'}" transform="rotate(${a} ${x} ${y})">${t}</text>`; }).join('');
+  const arrow = deg == null ? '' : `<g transform="rotate(${deg + 180} 50 50)"><path d="M50 16 L59 46 L50 41 L41 46 Z" fill="${prefs.wx.sun}"/><path d="M50 78 L50 46" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></g>`;
+  const rot0 = CMP.on && CMP.shown != null ? -CMP.shown : 0;
+  const dial = `<svg width="${CMP.on ? 150 : 110}" height="${CMP.on ? 150 : 110}" viewBox="0 0 100 100" role="img" aria-label="Windrose mit Kompass" style="flex:none">
+      <circle cx="50" cy="50" r="46" fill="rgba(255,255,255,.08)" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+      <g id="cdial" transform="rotate(${rot0} 50 50)">${ticks}${letters}${arrow}</g>
+      ${CMP.on ? '<path d="M50 1 L55 9 L45 9 Z" fill="#e53935" stroke="#fff" stroke-width="1"/>' : ''}</svg>`;
+  return `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${dial}<div>
       <div class="big" style="font-size:30px">${Math.round(c.wind_speed_10m)} km/h</div>
       <div class="muted">Böen ${Math.round(c.wind_gusts_10m)} km/h</div>
-      <div class="muted">${deg == null ? '' : 'aus ' + DIR_LONG[dirName(deg)] + ' (' + Math.round(deg) + '°)'}</div></div></div>
-    <div class="row" style="margin-top:10px"><span class="muted">Beaufort</span><span>${b.n} · ${b.t}</span></div>`;
+      <div class="muted">${deg == null ? '' : 'Wind aus ' + DIR_LONG[dirName(deg)] + ' (' + Math.round(deg) + '°)'}</div>
+      <div class="muted">Beaufort ${b.n} · ${b.t}</div></div></div>
+    <div style="margin-top:12px"><button type="button" data-act="compass">${CMP.on ? 'Kompass ausschalten' : 'Kompass einschalten'}</button></div>
+    ${CMP.on ? '<div id="chead" class="muted" style="margin-top:8px">Handy bewegen …</div><div id="cwarn" class="muted" hidden style="margin-top:4px">Kompass ungenau: Handy in einer Acht bewegen, fern von Metall und Magneten.</div><div class="muted" style="margin-top:4px">Der gelbe Pfeil zeigt, wohin der Wind weht, bezogen auf deine Blickrichtung.</div>' : ''}`;
 };
 
 /* ---------- Mond ---------- */
@@ -1127,6 +1183,7 @@ document.addEventListener('click', e => {
   else if(act === 'gpsinfo') openGPS();
   else if(act && act.startsWith('g') && ['gcopy','gmap','gshare','grefresh'].includes(act)) gpsAction(act);
   else if(act === 'rplay') radarPlay();
+  else if(act === 'compass') compassToggle();
   else if(act === 'rzoom'){ RAD.zoom = Math.min(11, Math.max(6, RAD.zoom + +b.dataset.d)); render(); }
   else if(act === 'close') closeModal();
   else if(act === 'up') move(id, -1);

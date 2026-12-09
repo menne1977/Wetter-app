@@ -72,6 +72,16 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Platform-Rückruf, für WebView-Verlauf weiterhin nötig")
+    override fun onPause() {
+        native.pauseCompass()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        native.resumeCompass()
+    }
+
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }

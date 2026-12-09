@@ -6,7 +6,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
+import android.view.Surface
+import kotlin.math.abs
+import kotlin.math.atan2
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
@@ -71,6 +79,75 @@ class NativeNet(private val activity: Activity, private val web: WebView) {
     }
 
     /** Öffnet geo:- oder https-Adressen in einer anderen App (Karten, Browser). */
+    // ---- Kompass: Drehvektor-Sensor, Ausgabe in Grad zu geografisch Nord ----
+    private var compassWanted = false
+    private var compassRunning = false
+    private var declination = 0f
+    private var lastSent = -1000f
+    private val rot = FloatArray(9)
+
+    private val compassListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            SensorManager.getRotationMatrixFromVector(rot, e.values)
+            // Richtung als (Ost, Nord): liegt das Handy flach, zeigt die Oberkante des Bildschirms,
+            // steht es aufrecht, zeigt die Rückseite (Kamerarichtung).
+            val east: Float
+            val north: Float
+            if (abs(rot[8]) > 0.75f) {
+                when (activity.windowManager.defaultDisplay.rotation) {
+                    Surface.ROTATION_90 -> { east = -rot[0]; north = -rot[3] }
+                    Surface.ROTATION_180 -> { east = -rot[1]; north = -rot[4] }
+                    Surface.ROTATION_270 -> { east = rot[0]; north = rot[3] }
+                    else -> { east = rot[1]; north = rot[4] }
+                }
+            } else {
+                east = -rot[2]; north = -rot[5]
+            }
+            var deg = Math.toDegrees(atan2(east.toDouble(), north.toDouble())).toFloat() + declination
+            deg = (deg % 360f + 360f) % 360f
+            val diff = abs(((deg - lastSent + 540f) % 360f) - 180f)
+            if (diff < 0.3f) return
+            lastSent = deg
+            val js = "window.__heading && window.__heading(" + deg + "," + e.accuracy + ")"
+            web.post { web.evaluateJavascript(js, null) }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    @JavascriptInterface
+    fun startCompass(): Boolean {
+        compassWanted = true
+        return registerCompass()
+    }
+
+    @JavascriptInterface
+    fun stopCompass() {
+        compassWanted = false
+        unregisterCompass()
+    }
+
+    /** Aus MainActivity: Sensor beim Verlassen der App aus, beim Zurückkehren wieder an. */
+    fun pauseCompass() = unregisterCompass()
+    fun resumeCompass() { if (compassWanted) registerCompass() }
+
+    private fun registerCompass(): Boolean {
+        if (compassRunning) return true
+        val sm = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return false
+        SavedLocation.load(activity)?.let {
+            declination = GeomagneticField(it.lat.toFloat(), it.lon.toFloat(), 0f, System.currentTimeMillis()).declination
+        }
+        lastSent = -1000f
+        compassRunning = sm.registerListener(compassListener, sensor, SensorManager.SENSOR_DELAY_UI)
+        return compassRunning
+    }
+
+    private fun unregisterCompass() {
+        if (!compassRunning) return
+        (activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(compassListener)
+        compassRunning = false
+    }
+
     @JavascriptInterface
     fun openExternal(url: String) {
         if (!(url.startsWith("geo:") || url.startsWith("https://"))) return
