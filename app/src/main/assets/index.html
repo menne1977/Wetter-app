@@ -47,6 +47,15 @@ input[type="color"]{width:44px;height:36px;padding:0;border:0;background:none;cu
 .temp sup{font-size:.4em;vertical-align:top;margin-left:2px}
 .cond{font-size:22px;font-weight:600;margin-top:8px}
 
+.rwrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.rmap{flex:1 1 min(100%,78vh);min-width:260px;max-width:84vh}
+.rctl{flex:1 1 220px;min-width:200px}
+@media (orientation:landscape){
+  body{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  .grid{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .hero{align-items:center}
+  .sheet{max-height:94vh}
+}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:14px}
 .tile{background:var(--tc,var(--tile));color:var(--tk,var(--ink));border:1px solid var(--edge);border-radius:24px;padding:18px;min-width:0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,30,40,.12)}
 .tile.wide{grid-column:1/-1}
@@ -750,7 +759,7 @@ BUILDERS.moon = () => {
 const RADAR_WMS = 'https://maps.dwd.de/geoserver/dwd/wms';
 const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const RADAR_LEGEND = 'https://maps.dwd.de/geoserver/wms?REQUEST=GetLegendGraphic&version=1.3&format=image/png&width=20&height=20&layer=' + RADAR_LAYER;
-const RAD = {zoom: 9, frame: 12, timer: null, tiles: {}};
+const RAD = {zoom: 9, idx: 11, timer: null, tiles: {}, times: []};
 const MERC = 20037508.342789244;
 function radarGrid(){
   const z = RAD.zoom, n = 2**z, lat = S.loc.lat, lon = S.loc.lon;
@@ -761,19 +770,23 @@ function radarGrid(){
   const mx = t => t / n * 2*MERC - MERC, my = t => MERC - t / n * 2*MERC;
   return {z, n, x0, y0, bbox: [mx(x0), my(y0 + 3), mx(x0 + 3), my(y0)].join(',')};
 }
-function radarTimes(){
-  const step = 300000, base = Math.floor((Date.now() - 10*60000) / step) * step;
-  const out = []; for(let k = 12; k >= 1; k--) out.push(new Date(base - k*step));
-  out.push(null);  // neuestes Bild ohne Zeitangabe
+/* 12 Bilder zurück (je 5 Min.), dann 6 Prognosebilder (je 10 Min.). Nicht vorhandene Zeiten werden übersprungen. */
+function radarFrames(){
+  const step = 300000, base = Math.floor((Date.now() - 10*60000) / step) * step, out = [];
+  for(let k = 11; k >= 0; k--) out.push({t: new Date(base - k*step), fc: false});
+  for(let k = 1; k <= 6; k++) out.push({t: new Date(base + k*2*step), fc: true});
   return out;
 }
 function radarURL(g, t){
-  return `${RADAR_WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(RADAR_LAYER)}&styles=&crs=EPSG:3857&bbox=${g.bbox}&width=768&height=768&format=image/png&transparent=true`
+  return `${RADAR_WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${encodeURIComponent(RADAR_LAYER)}&styles=&crs=EPSG:3857&bbox=${g.bbox}&width=640&height=640&format=image/png&transparent=true`
     + (t ? '&time=' + t.toISOString().slice(0,19) + '.000Z' : '&_=' + Math.floor(Date.now()/300000));
 }
+const frameLabel = f => f.t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + (f.fc ? ' · Prognose' : '');
 BUILDERS.radar = () => {
   if(S.loc.lat == null) return '<p class="muted" style="margin:0">Für das Radar wird ein Standort gebraucht.</p>';
-  const g = radarGrid(), times = radarTimes();
+  const g = radarGrid();
+  RAD.times = radarFrames();
+  if(RAD.idx < 0 || RAD.idx >= RAD.times.length) RAD.idx = 11;
   const tiles = [];
   for(let ty = Math.floor(g.y0); ty <= Math.floor(g.y0 + 3); ty++) for(let tx = Math.floor(g.x0); tx <= Math.floor(g.x0 + 3); tx++){
     if(ty < 0 || ty >= g.n) continue;
@@ -781,23 +794,65 @@ BUILDERS.radar = () => {
     const direct = hasNative('fetchImageAsync') ? '' : `https://tile.openstreetmap.org/${key}.png`;
     tiles.push(`<img data-tile="${key}" alt="" src="${RAD.tiles[key] || direct}" style="position:absolute;left:${(tx - g.x0)/3*100}%;top:${(ty - g.y0)/3*100}%;width:33.4%;height:33.4%">`);
   }
-  const t = times[RAD.frame];
-  return `<div style="position:relative;border-radius:16px;overflow:hidden;background:#cfd8dc;aspect-ratio:1">
-      ${tiles.join('')}
-      <img id="rimg" alt="Regenradar um ${esc(S.loc.name)}" src="${esc(radarURL(g, t))}" style="position:absolute;inset:0;width:100%;height:100%;opacity:.85" onerror="this.style.visibility='hidden';document.getElementById('rmsg').hidden=false" onload="this.style.visibility='visible';document.getElementById('rmsg').hidden=true">
+  const lay = 'position:absolute;inset:0;width:100%;height:100%;opacity:.85;visibility:hidden';
+  const frames = `<img class="rf" data-i="L" alt="Regenradar um ${esc(S.loc.name)}" src="${esc(radarURL(g, null))}" style="${lay}" onload="radarLoaded(this)" onerror="radarFailed(this)">`
+    + RAD.times.map((f, i) => `<img class="rf" data-i="${i}" alt="" src="${esc(radarURL(g, f.t))}" style="${lay}" onload="radarLoaded(this)" onerror="radarFailed(this)">`).join('');
+  return `<div class="rwrap">
+    <div class="rmap"><div id="rbox" style="position:relative;border-radius:16px;overflow:hidden;background:#cfd8dc;aspect-ratio:1">
+      ${tiles.join('')}${frames}
       <span style="position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#e53935;box-shadow:0 0 0 3px #fff"></span>
-      <span id="rmsg" hidden style="position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;padding:4px 8px;border-radius:8px;font-size:12px">Radarbild für diese Zeit nicht geladen</span>
+      <span id="rmsg" hidden style="position:absolute;left:8px;bottom:22px;background:rgba(0,0,0,.65);color:#fff;padding:4px 8px;border-radius:8px;font-size:12px"></span>
       <span style="position:absolute;right:6px;bottom:4px;font-size:10px;color:#333;background:rgba(255,255,255,.7);padding:1px 4px;border-radius:4px">© OpenStreetMap · Radar DWD</span>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button type="button" data-act="rplay" aria-label="Animation">${RAD.timer ? 'Pause' : 'Abspielen'}</button>
-      <input id="rslider" type="range" min="0" max="12" value="${RAD.frame}" style="flex:1;min-width:120px" aria-label="Zeitpunkt">
-      <span id="rtime" class="muted" style="min-width:64px;text-align:right">${t ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : 'Neuestes'}</span>
-    </div>
-    <div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-act="rzoom" data-d="-1" aria-label="Weiter weg">−</button><button type="button" data-act="rzoom" data-d="1" aria-label="Näher heran">+</button>
-      <details style="flex:1"><summary class="muted" style="cursor:pointer;padding-top:8px">Legende</summary><img src="${RADAR_LEGEND}" alt="Legende Niederschlag" style="max-width:100%;background:#fff;border-radius:8px;margin-top:6px"></details></div>
-    <p class="muted" style="margin:8px 0 0">Gemessenes DWD-Niederschlagsradar, letzte Stunde in 5-Minuten-Schritten. Ohne Regen bleibt die Karte leer.</p>`;
+    </div></div>
+    <div class="rctl">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button type="button" data-act="rplay">${RAD.timer ? 'Pause' : 'Abspielen'}</button>
+        <span id="rtime" style="font-weight:700">${frameLabel(RAD.times[RAD.idx])}</span>
+      </div>
+      <input id="rslider" type="range" min="0" max="${RAD.times.length - 1}" value="${RAD.idx}" style="width:100%;margin:12px 0" aria-label="Zeitpunkt">
+      <div id="rstat" class="muted" style="min-height:1.3em">Lade Radarbilder …</div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-act="rzoom" data-d="-1" aria-label="Weiter weg">−</button><button type="button" data-act="rzoom" data-d="1" aria-label="Näher heran">+</button></div>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Legende</summary><img src="${RADAR_LEGEND}" alt="Legende Niederschlag" style="max-width:100%;background:#fff;border-radius:8px;margin-top:6px"></details>
+      <p class="muted" style="margin:10px 0 0">Gemessenes DWD-Niederschlagsradar, letzte Stunde im 5-Minuten-Takt, danach Prognose. Ohne Regen bleibt die Karte leer.</p>
+    </div></div>`;
 };
+function radarImgs(){ return [...document.querySelectorAll('#rbox img.rf[data-i]:not([data-i="L"])')]; }
+function radarLoaded(img){ img.dataset.ok = '1'; radarProgress(); }
+function radarFailed(img){ img.dataset.ok = '0'; radarProgress(); }
+function radarProgress(){
+  const all = radarImgs(); if(!all.length) return;
+  const ok = all.filter(i => i.dataset.ok === '1').length, bad = all.filter(i => i.dataset.ok === '0').length;
+  const st = $('#rstat');
+  if(st) st.textContent = ok + bad < all.length ? `Lade Radarbilder … ${ok + bad}/${all.length}`
+    : ok === 0 ? 'Keine Radarbilder erreichbar. Internet prüfen oder später erneut versuchen.'
+    : ok < all.length ? `${ok} von ${all.length} Bildern verfügbar` : '';
+  radarShow(RAD.idx);
+}
+function radarShow(i){
+  RAD.idx = i;
+  const box = $('#rbox'); if(!box) return;
+  const cur = box.querySelector(`img.rf[data-i="${i}"]`), latest = box.querySelector('img.rf[data-i="L"]');
+  const showCur = cur && cur.dataset.ok === '1';
+  const show = showCur ? cur : (latest && latest.dataset.ok === '1' ? latest : null);
+  box.querySelectorAll('img.rf').forEach(im => { im.style.visibility = im === show ? 'visible' : 'hidden'; });
+  const m = $('#rmsg');
+  if(m){ const loading = cur && cur.dataset.ok === undefined; m.hidden = showCur || loading; m.textContent = show ? 'Für diese Zeit gibt es kein Bild, gezeigt wird das neueste' : 'Radarbild nicht geladen'; }
+  const sl = $('#rslider'); if(sl) sl.value = i;
+  const l = $('#rtime'); if(l && RAD.times[i]) l.textContent = frameLabel(RAD.times[i]);
+}
+function radarPlay(){
+  if(RAD.timer){ clearInterval(RAD.timer); RAD.timer = null; }
+  else {
+    RAD.timer = setInterval(() => {
+      if(!$('#rbox')){ clearInterval(RAD.timer); RAD.timer = null; return; }
+      const imgs = radarImgs(), n = imgs.length;
+      for(let k = 1; k <= n; k++){ const j = (RAD.idx + k) % n; if(imgs[j].dataset.ok === '1'){ radarShow(j); return; } }
+      clearInterval(RAD.timer); RAD.timer = null;
+      const b = document.querySelector('[data-act="rplay"]'); if(b) b.textContent = 'Abspielen';
+    }, 600);
+  }
+  const b = document.querySelector('[data-act="rplay"]'); if(b) b.textContent = RAD.timer ? 'Pause' : 'Abspielen';
+}
 function radarAfterRender(){
   if(!hasNative('fetchImageAsync')) return;
   document.querySelectorAll('img[data-tile]').forEach(img => {
@@ -815,23 +870,6 @@ function nativeCallRaw(start, timeoutMs){
     nativeCalls[id] = body => { clearTimeout(timer); resolve(body); };
     try{ start(id); }catch(e){ clearTimeout(timer); delete nativeCalls[id]; reject(e); }
   });
-}
-function radarShow(i){
-  RAD.frame = i;
-  const img = $('#rimg'); if(!img || S.loc.lat == null) return;
-  const t = radarTimes()[i];
-  img.src = radarURL(radarGrid(), t);
-  const s = $('#rslider'); if(s) s.value = i;
-  const l = $('#rtime'); if(l) l.textContent = t ? t.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : 'Neuestes';
-}
-function radarPlay(){
-  if(RAD.timer){ clearInterval(RAD.timer); RAD.timer = null; }
-  else {
-    // Bilder vorladen, damit die Animation flüssig läuft
-    const g = radarGrid(); radarTimes().forEach(t => { const im = new Image(); im.src = radarURL(g, t); });
-    RAD.timer = setInterval(() => { if(!$('#rimg')){ clearInterval(RAD.timer); RAD.timer = null; return; } radarShow((RAD.frame + 1) % 13); }, 700);
-  }
-  const b = document.querySelector('[data-act="rplay"]'); if(b) b.textContent = RAD.timer ? 'Pause' : 'Abspielen';
 }
 
 /* ---------- Standort-Fenster (Antippen der Standort-Kachel) ---------- */
